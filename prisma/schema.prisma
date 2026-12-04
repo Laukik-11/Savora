@@ -18,6 +18,9 @@ model Restaurant {
   city        String
   latitude    Float?
   longitude   Float?
+  outletKey   String?             @unique @map("outlet_key")
+  website     String?
+  sources     ExternalRestaurantSource[]
   listingUrl  String?             @map("listing_url")
   createdAt   DateTime            @default(now()) @map("created_at")
   updatedAt   DateTime            @updatedAt @map("updated_at")
@@ -46,6 +49,37 @@ model RestaurantCuisine {
   @@map("restaurant_cuisines")
 }
 
+enum VisitStatus {
+  WANT_TO_VISIT
+  VISITED
+}
+
+enum Reaction {
+  LIKE
+  DISLIKE
+}
+
+enum Experience {
+  LOVED_IT
+  GOOD
+  NOT_FOR_ME
+}
+
+enum RevisitIntent {
+  YES
+  MAYBE
+  NO
+}
+
+enum Standout {
+  FOOD
+  AMBIENCE
+  PRICE
+  SERVICE
+  PORTION_SIZE
+  LOCATION
+}
+
 model SavedPlace {
   id           String          @id @default(cuid())
   restaurantId String?         @unique @map("restaurant_id")
@@ -54,6 +88,13 @@ model SavedPlace {
   sourceUrl    String?         @unique @map("source_url")
   note         String?
   createdAt    DateTime        @default(now()) @map("created_at")
+  isSaved      Boolean         @default(true) @map("is_saved")
+  visitStatus  VisitStatus?    @default(WANT_TO_VISIT) @map("visit_status")
+  reaction     Reaction?
+  visits       Visit[]
+  rating       Int?
+  dishes       String[]        @default([])
+  sources      DiscoverySource[]
   entries      PlaylistEntry[]
 
   @@map("saved_places")
@@ -77,4 +118,44 @@ model PlaylistEntry {
   @@id([playlistId, savedPlaceId])
   @@index([savedPlaceId])
   @@map("playlist_entries")
+}
+
+model DiscoverySource {
+  id           String     @id @default(cuid())
+  savedPlaceId String     @map("saved_place_id")
+  savedPlace   SavedPlace @relation(fields: [savedPlaceId], references: [id], onDelete: Cascade)
+  url          String
+  note         String?
+  createdAt    DateTime   @default(now()) @map("created_at")
+
+  @@unique([savedPlaceId, url])
+  @@map("discovery_sources")
+}
+
+model ExternalRestaurantSource {
+  restaurantId    String     @map("restaurant_id")
+  restaurant      Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  provider        String
+  providerPlaceId String     @map("provider_place_id")
+  importedAt      DateTime   @default(now()) @map("imported_at")
+
+  @@id([restaurantId, provider])
+  @@unique([provider, providerPlaceId])
+  @@map("external_restaurant_sources")
+}
+
+model Visit {
+  id           String        @id @default(cuid())
+  savedPlaceId String        @map("saved_place_id")
+  savedPlace   SavedPlace    @relation(fields: [savedPlaceId], references: [id], onDelete: Cascade)
+  requestId    String        @unique @map("request_id")
+  confirmedAt  DateTime?     @default(now()) @map("confirmed_at")
+  voidedAt     DateTime?     @map("voided_at")
+  experience   Experience?
+  revisit      RevisitIntent?
+  standouts    Standout[]    @default([])
+  feedback     String?
+
+  @@index([savedPlaceId, confirmedAt])
+  @@map("visits")
 }

@@ -4,6 +4,11 @@ import { once } from "node:events";
 import { randomUUID } from "node:crypto";
 import { app } from "./app";
 import { db } from "./db";
+import express from "express";
+import { handleApiError } from "./middleware/api-error";
+import { geoapify } from "./modules/external-places/geoapify";
+import { externalSearchService } from "./modules/external-places/external.service";
+import { createExternalRouter } from "./modules/external-places/external.routes";
 
 test("PostgreSQL-backed restaurant API and relationship constraints", async (t) => {
   // Create only our own temporary fixtures; never clear the developer's tables.
@@ -161,6 +166,160 @@ test("PostgreSQL-backed restaurant API and relationship constraints", async (t) 
       }
     });
 
+    await t.test("imports distinct outlets and keeps personal data separate", async () => {
+      async function write(path: string, method: string, body?: object) {
+        return fetch(`${baseUrl}${path}`, {
+          method, headers: { "content-type": "application/json" },
+          body: body && JSON.stringify(body),
+        });
+      }
+      const outlet = {
+        name: prefix, type: "Café", description: "Test outlet", address: "10, Test Road",
+        locality: "Test locality", city: prefix, latitude: 12.97, longitude: 77.64,
+        cuisines: [`${prefix}-Cuisine-0`],
+      };
+      try {
+        const invalid = await write("/restaurants", "POST", { ...outlet, longitude: null });
+        assert.equal(invalid.status, 400);
+        const created = await write("/restaurants", "POST", outlet);
+        assert.equal(created.status, 201);
+        const { id } = await created.json();
+        const duplicate = await write("/restaurants", "POST", { ...outlet, name: prefix.toUpperCase(), address: "10 Test Road" });
+        assert.equal(duplicate.status, 409);
+        assert.equal((await duplicate.json()).error.duplicateId, id);
+        const other = await write("/restaurants", "POST", { ...outlet, address: "20 Test Road" });
+        assert.equal(other.status, 201);
+        const otherId = (await other.json()).id;
+        assert.equal((await write(`/restaurants/${otherId}`, "PATCH", outlet)).status, 409);
+        assert.equal((await write(`/restaurants/${id}`, "PATCH", { ...outlet, description: "Updated summary" })).status, 200);
+        const discover = await fetch(`${baseUrl}/restaurants?city=${prefix}&limit=20`);
+        const rows = (await discover.json()).data;
+        assert.equal(rows.length, 2);
+        assert.equal(rows.find((row: { id: string }) => row.id === id).description, "Updated summary");
+        assert.deepEqual(rows.find((row: { id: string }) => row.id === id).coordinates, { latitude: 12.97, longitude: 77.64 });
+
+        const initialUrl = `https://example.com/${prefix}/reel`;
+        const add = await write("/library/places", "POST", { restaurantId: id, sourceUrl: initialUrl });
+        assert.equal(add.status, 200);
+        const { id: saveId } = await add.json();
+        const place = `/library/places/${saveId}`;
+        assert.equal((await write(place, "PATCH", { visitStatus: "VISITED", rating: 6 })).status, 400);
+        assert.equal((await write(place, "PATCH", { visitStatus: "VISITED", rating: 5, dishes: ["Banana cake"], note: "Window seat" })).status, 204);
+        const source = await write(`${place}/sources`, "POST", { url: "https://www.youtube.com/watch?v=test", note: "Mentioned the cake" });
+        assert.equal(source.status, 200);
+        const sourcePath = `${place}/sources/${(await source.json()).id}`;
+        assert.equal((await write(sourcePath, "PATCH", { url: "https://www.youtube.com/watch?v=test", note: "New context" })).status, 204);
+
+        const playlistIds = await Promise.all(["one", "two"].map(async suffix => {
+          const response = await write("/library/playlists", "POST", { name: `${prefix}-${suffix}` });
+          assert.equal(response.status, 200);
+          return (await response.json()).id;
+        }));
+        for (const playlistId of playlistIds) {
+          assert.equal((await write(`/library/playlists/${playlistId}/places/${saveId}`, "PUT", { note: "For a visit" })).status, 204);
+        }
+        assert.equal((await write(`/library/playlists/${playlistIds[1]}`, "PATCH", { name: `${prefix}-renamed` })).status, 204);
+        assert.equal((await write(`/library/playlists/${playlistIds[0]}`, "DELETE")).status, 204);
+        assert.equal((await write(place, "PATCH", { isSaved: false })).status, 204);
+        const library = await (await fetch(`${baseUrl}/library`)).json();
+        const saved = library.places.find((item: { id: string }) => item.id === saveId);
+        assert.equal(saved.isSaved, false);
+        assert.equal(saved.rating, 5);
+        assert.deepEqual(saved.dishes, ["Banana cake"]);
+        assert.equal(saved.sources.length, 2);
+        assert.ok(saved.sources.some((item: { note: string }) => item.note === "New context"));
+        const retained = library.playlists.find((item: { id: string }) => item.id === playlistIds[1]);
+        assert.equal(retained.name, `${prefix}-renamed`);
+        assert.equal(retained.entries.length, 1);
+        assert.equal((await write(sourcePath, "DELETE")).status, 204);
+        assert.equal(await db.discoverySource.count({ where: { savedPlaceId: saveId } }), 1);
+        assert.ok(await db.restaurant.findUnique({ where: { id } }));
+        const restaurant = await (await fetch(`${baseUrl}/restaurants/${id}`)).json();
+        assert.equal(restaurant.note, undefined);
+        assert.equal(restaurant.rating, undefined);
+
+        const link = await write("/library/places", "POST", { sourceUrl: `https://example.com/${prefix}/standalone` });
+        const linkId = (await link.json()).id;
+        assert.equal((await write(`/library/places/${linkId}`, "PATCH", { restaurantId: otherId })).status, 204);
+        assert.equal(await db.discoverySource.count({ where: { savedPlaceId: linkId } }), 1);
+      } finally {
+        await db.playlist.deleteMany({ where: { name: { startsWith: prefix } } });
+        await db.savedPlace.deleteMany({ where: {
+          OR: [{ restaurant: { city: prefix } }, { sourceUrl: { startsWith: `https://example.com/${prefix}` } }],
+        } });
+        await db.restaurant.deleteMany({ where: { city: prefix } });
+      }
+    });
+
+    await t.test("reactions, visit history and optional feedback persist independently of bookmarks", async () => {
+      const restaurantId = restaurantIds[1];
+      const base = `${baseUrl}/library/restaurants/${restaurantId}`;
+      const write = (url: string, method: string, body?: object) => fetch(url, {
+        method, headers: { "content-type": "application/json" }, body: body && JSON.stringify(body),
+      });
+      const read = async () => {
+        const response = await fetch(`${baseUrl}/library`);
+        assert.equal(response.status, 200);
+        const library = await response.json();
+        return library.places.find((place: { restaurantId: string }) => place.restaurantId === restaurantId);
+      };
+      try {
+        assert.equal((await write(`${base}/reaction`, "PUT", { reaction: "LIKE" })).status, 204);
+        let personal = await read();
+        assert.equal(personal.reaction, "LIKE");
+        assert.equal(personal.isSaved, false);
+        assert.equal(personal.visitStatus, null);
+        assert.deepEqual(personal.visits, []);
+        assert.equal((await write(`${base}/reaction`, "PUT", { reaction: "DISLIKE" })).status, 204);
+        assert.equal((await read()).reaction, "DISLIKE");
+        assert.equal((await write(`${base}/reaction`, "PUT", { reaction: null })).status, 204);
+
+        const firstId = randomUUID();
+        const first = await write(`${base}/visits`, "POST", { requestId: firstId });
+        assert.equal(first.status, 200);
+        const visit = await first.json();
+        assert.ok(visit.confirmedAt);
+        const duplicateInitial = await write(`${base}/visits`, "POST", { requestId: randomUUID() });
+        assert.equal((await duplicateInitial.json()).id, visit.id);
+        const repeatId = randomUUID();
+        const repeats = await Promise.all([1, 2].map(() => write(`${base}/visits`, "POST", { requestId: repeatId, repeat: true })));
+        assert.ok(repeats.every(response => response.ok));
+        const [repeat, replay] = await Promise.all(repeats.map(response => response.json()));
+        assert.notEqual(repeat.id, visit.id);
+        assert.equal(repeat.id, replay.id);
+
+        const updated = await write(`${base}/visits/${repeat.id}`, "PATCH", {
+          experience: "GOOD", revisit: "YES", standouts: ["FOOD", "FOOD", "SERVICE"], feedback: "Quiet table",
+        });
+        assert.equal(updated.status, 200);
+        assert.deepEqual((await updated.json()).standouts, ["FOOD", "SERVICE"]);
+        assert.equal((await write(`${base}/visits/${repeat.id}`, "PATCH", { experience: null })).status, 200);
+        const save = await write(`${baseUrl}/library/places`, "POST", { restaurantId, note: "Keep this" });
+        assert.equal(save.status, 200);
+        personal = await read();
+        const personalUrl = `${baseUrl}/library/places/${personal.id}`;
+        assert.equal((await write(personalUrl, "PATCH", { rating: 4, isSaved: false })).status, 204);
+        personal = await read();
+        assert.equal(personal.visitStatus, "VISITED");
+        assert.equal(personal.isSaved, false);
+        assert.equal(personal.rating, 4);
+        assert.equal(personal.note, "Keep this");
+        assert.equal(personal.visits.length, 2);
+        assert.equal(personal.visits.find((record: { id: string }) => record.id === repeat.id).feedback, "Quiet table");
+
+        assert.equal((await write(`${base}/visits/${repeat.id}`, "DELETE")).status, 204);
+        assert.equal((await write(`${base}/visits`, "POST", { requestId: repeatId, repeat: true })).status, 409);
+        assert.equal((await read()).visitStatus, "VISITED");
+        assert.equal((await write(`${base}/visits/${visit.id}`, "DELETE")).status, 204);
+        personal = await read();
+        assert.equal(personal.visitStatus, null);
+        assert.equal(personal.rating, 4);
+        assert.deepEqual(personal.visits, []);
+      } finally {
+        await db.savedPlace.deleteMany({ where: { restaurantId } });
+      }
+    });
+
     await t.test("deleting an outlet removes its assignments, not the shared cuisines", async () => {
       await db.restaurant.delete({ where: { id: restaurantIds[0] } });
       assert.equal(await db.restaurantCuisine.count({ where: { restaurantId: restaurantIds[0] } }), 0);
@@ -183,5 +342,92 @@ test("PostgreSQL-backed restaurant API and relationship constraints", async (t) 
     } finally {
       await db.$disconnect();
     }
+  }
+});
+
+test("external search, import and enrichment with mocked Geoapify responses", async () => {
+  const marker = `external-${randomUUID()}`;
+  const importedId = `${marker}-geo-import`;
+  const enrichmentId = `${marker}-geo-existing`;
+  const calls: URL[] = [];
+  const fixtureProvider = geoapify("test-key", async input => {
+    const url = new URL(String(input));
+    calls.push(url);
+    assert.equal(url.searchParams.get("apiKey"), "test-key");
+    if (url.pathname.includes("/geocode/")) {
+      assert.equal(url.searchParams.get("filter"), "countrycode:in");
+      return Response.json({ results: [{
+        country_code: "in", result_type: "suburb", lat: 12.97, lon: 77.64,
+        bbox: { lon1: 77.6, lat1: 12.9, lon2: 77.7, lat2: 13 },
+      }] });
+    }
+    if (url.searchParams.get("name") === "rate-limited") return new Response("", { status: 429 });
+    return Response.json({ features: [...[importedId, enrichmentId].map((place_id, index) => ({ properties: {
+      place_id, name: `${marker} Café ${index}`, city: marker,
+      suburb: "Indiranagar", formatted: `${index} Test Road`,
+      lat: 12.971, lon: 77.641, website: "https://example.com/cafe",
+      categories: ["catering", "catering.cafe"], datasource: { raw: { cuisine: "south_indian" } },
+    } })), { properties: { name: "Missing provider ID" } }] });
+  });
+  const testApp = express();
+  testApp.use("/external-places", createExternalRouter(externalSearchService(fixtureProvider)));
+  testApp.use(handleApiError);
+  const server = testApp.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const post = (path: string, body: object) => fetch(`http://127.0.0.1:${address.port}/external-places${path}`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+
+  try {
+    const playlist = await db.playlist.create({ data: { name: marker } });
+    const lookup = await post("/search", { name: "Café", city: "Bengaluru", locality: "Indiranagar" });
+    assert.equal(lookup.status, 200);
+    const places = await lookup.json();
+    assert.equal(places.length, 2);
+    assert.equal(places[0].type, "Café");
+    assert.deepEqual(places[0].cuisines, ["south indian"]);
+    assert.equal(calls[1].searchParams.get("filter"), "rect:77.6,12.9,77.7,13");
+    const nearby = await post("/search", { city: "Bengaluru", nearby: { latitude: 12.97, longitude: 77.64 } });
+    assert.ok((await nearby.json())[0].distanceMeters > 0);
+    assert.equal(calls[2].searchParams.get("filter"), "circle:77.64,12.97,3000");
+    assert.equal((await post("/search", { name: "rate-limited", city: "Bengaluru", locality: "Indiranagar" })).status, 429);
+    assert.equal(calls.filter(call => call.pathname.includes("/geocode/")).length, 1);
+
+    const { provider, providerPlaceId, ...restaurant } = places[0];
+    assert.equal(provider, "geoapify");
+    const edited = { ...restaurant, address: "Reviewed address" };
+    const body = { providerPlaceId, restaurant: edited, save: true, playlistId: playlist.id };
+    assert.equal((await post("/import", { ...body, providerPlaceId: "unknown" })).status, 409);
+    const imported = await post("/import", body);
+    assert.equal(imported.status, 201);
+    const { id } = await imported.json();
+    const repeat = await post("/import", { ...body, restaurant: { ...edited, address: "Different spelling" } });
+    assert.equal(repeat.status, 409);
+    assert.equal((await repeat.json()).error.duplicateId, id);
+    const saved = await db.savedPlace.findUniqueOrThrow({ where: { restaurantId: id }, include: { entries: true } });
+    assert.equal(saved.entries[0].playlistId, playlist.id);
+
+    const manual = await db.restaurant.create({ data: {
+      name: marker, city: marker, locality: "Manual neighbourhood", type: "Restaurant",
+      address: "Manual address", description: "Manual description", savedPlace: { create: { note: "Keep this" } },
+    } });
+    const enriched = await post(`/enrich/${manual.id}`, { providerPlaceId: enrichmentId });
+    assert.equal(enriched.status, 204);
+    const updated = await db.restaurant.findUniqueOrThrow({ where: { id: manual.id }, include: { savedPlace: true, sources: true } });
+    assert.equal(updated.address, "Manual address");
+    assert.equal(updated.locality, "Manual neighbourhood");
+    assert.equal(updated.savedPlace?.note, "Keep this");
+    assert.equal(updated.website, "https://example.com/cafe");
+    assert.equal(updated.latitude, 12.971);
+    assert.equal(updated.sources[0].providerPlaceId, enrichmentId);
+    assert.equal((await post(`/enrich/${id}`, { providerPlaceId: enrichmentId })).status, 409);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    await db.playlist.deleteMany({ where: { name: marker } });
+    await db.savedPlace.deleteMany({ where: { restaurant: { city: marker } } });
+    await db.restaurant.deleteMany({ where: { city: marker } });
+    await db.$disconnect();
   }
 });

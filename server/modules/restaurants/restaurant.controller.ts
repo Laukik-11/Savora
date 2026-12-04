@@ -2,8 +2,9 @@ import type { Request, Response } from "express";
 import { Prisma } from "../../generated/prisma/client";
 import { ApiError } from "../../middleware/api-error";
 import { findCuisines, findLocalities, findRestaurant } from "./restaurant.repository";
-import { restaurantId, restaurantQuery } from "./restaurant.schema";
+import { restaurantId, restaurantInput, restaurantQuery, reviewedRestaurantInput } from "./restaurant.schema";
 import { listRestaurants } from "./restaurant.service";
+import { writeRestaurant } from "./restaurant-write.repository";
 
 async function readCatalog<T>(operation: PromiseLike<T>): Promise<T> {
   try {
@@ -40,4 +41,14 @@ export async function getCuisines(_request: Request, response: Response) {
 
 export async function getLocalities(_request: Request, response: Response) {
   response.set("Cache-Control", "no-store").json(await readCatalog(findLocalities()));
+}
+
+export async function saveRestaurant(request: Request, response: Response) {
+  const id = request.method === "PATCH" ? restaurantId.parse(request.params.id) : undefined;
+  const result = await writeRestaurant((id ? reviewedRestaurantInput : restaurantInput).parse(request.body), id);
+  if ("duplicateId" in result) {
+    response.status(409).json({ error: { message: "This outlet already exists.", duplicateId: result.duplicateId } });
+    return;
+  }
+  response.status(id ? 200 : 201).json(result);
 }

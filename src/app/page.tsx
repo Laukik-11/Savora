@@ -47,6 +47,7 @@ export default async function HomePage({ searchParams }: {
           Savora<span className="text-accent" aria-hidden="true">.</span>
         </Link>
         <nav className="flex items-center gap-3" aria-label="Main">
+          <Link href="/places/new" className="font-bold text-accent">Add a place</Link>
           <Link href="/saved" className="font-bold text-accent">Saved</Link>
           <span className="border border-ink bg-soft px-2.5 py-1.5 text-sm font-bold">{query.get("city") ?? "Bengaluru"}</span>
         </nav>
@@ -65,16 +66,16 @@ export default async function HomePage({ searchParams }: {
               ...restaurant.coordinates,
               name: restaurant.name,
               locality: restaurant.location.locality,
-              saved: savedByRestaurant.has(restaurant.id),
+              saved: savedByRestaurant.get(restaurant.id)?.isSaved === true,
             }] : [])}>
               {result.data.length ? (
                 <div className="grid gap-4 sm:grid-cols-2">
                   {result.data.map(restaurant => {
                     const place = savedByRestaurant.get(restaurant.id);
-                    const notes = place && library ? [place.note, ...library.playlists.flatMap(playlist => playlist.entries
+                    const notes = place?.isSaved && library ? [place.note, ...library.playlists.flatMap(playlist => playlist.entries
                       .filter(entry => entry.savedPlaceId === place.id).map(entry => entry.note))] : [];
                     const matchingNote = notes.find(note => note && searchTerms.some(term => note.toLowerCase().includes(term)));
-                    return <RestaurantCard key={restaurant.id} restaurant={restaurant} savedNote={place?.note}
+                    return <RestaurantCard key={restaurant.id} restaurant={restaurant} signals={place} savedNote={place?.isSaved ? place.note : undefined}
                       matchingNote={matchingNote ?? undefined} />;
                   })}
                 </div>

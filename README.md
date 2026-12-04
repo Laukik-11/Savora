@@ -106,7 +106,7 @@ curl 'http://127.0.0.1:4000/restaurants?search=coffee&city=Bengaluru&cuisine=Ita
 }
 ```
 
-Without `page` or `limit`, filtered results still use the existing array response. Invalid inputs return HTTP 400, unknown outlet IDs return 404, database read failures return 503, and unexpected errors return 500. Restaurant errors use `{ "error": { "message": "..." } }`. Validation errors can also include an `error.details` array. The local library retains its existing API format.
+Without `page` or `limit`, filtered results still use the existing array response. Invalid inputs return HTTP 400, unknown outlet IDs return 404, database read failures return 503, and unexpected errors return 500. Restaurant errors use `{ "error": { "message": "..." } }`. Validation errors can also include an `error.details` array. The local library retains its success response shapes and uses the shared error envelope.
 
 ## Backend architecture
 
@@ -115,16 +115,17 @@ server/
 ├── app.ts
 ├── index.ts
 ├── db.ts
-├── library.ts
 ├── middleware/
 │   └── api-error.ts
 └── modules/
+    ├── library/
     └── restaurants/
         ├── restaurant.routes.ts
         ├── restaurant.controller.ts
         ├── restaurant.schema.ts
         ├── restaurant.service.ts
-        └── restaurant.repository.ts
+        ├── restaurant.repository.ts
+        └── restaurant-write.repository.ts
 shared/
 └── restaurant.ts
 ```
@@ -137,7 +138,7 @@ Next.js reads URL filters in the server-rendered Discover page. The filter form 
 
 Offset pagination supports numbered pages and a total count. Costs grow with deeper offsets, and inserts between separate requests can shift page boundaries. A cursor tied to the sort key and ID would suit long scrolling lists, with less direct support for arbitrary page jumps. Counts and rows for a single response use a repeatable-read transaction. Restaurant reads select cuisine relationships in the Prisma query shape and avoid per-outlet lookups.
 
-This milestone requires no database migration. Existing primary keys, the unique cuisine name index, and the restaurant/cuisine join key remain in use. The starter catalog is too small to justify extra indexes. To evaluate them with realistic data, compare `EXPLAIN (ANALYZE, BUFFERS)` for common filters and a deep offset. A B-tree may help a selective exact filter or sort when its index expression matches the query. A leading-wildcard case-insensitive search is a candidate for PostgreSQL trigram indexing if measurements justify it. [Database learning notes](docs/DATABASE_LEARNING.md)
+Catalog search required no schema changes. The personal library milestone adds a migration. Existing primary keys, the unique cuisine name index, and the restaurant/cuisine join key remain in use. The starter catalog is too small to justify extra indexes. To evaluate them with realistic data, compare `EXPLAIN (ANALYZE, BUFFERS)` for common filters and a deep offset. A B-tree may help a selective exact filter or sort when its index expression matches the query. A leading-wildcard case-insensitive search is a candidate for PostgreSQL trigram indexing if measurements justify it. [Database learning notes](docs/DATABASE_LEARNING.md)
 
 ## Try the complete flow
 
@@ -147,8 +148,40 @@ This milestone requires no database migration. Existing primary keys, the unique
 4. Use `limit=1` in the API URL to exercise pagination against the starter catalog. Try `limit=101` for the validation response or an unknown outlet ID for a 404.
 5. Run the PostgreSQL-backed API suite, lint, type checking, and the production build using the commands above.
 
+## Add a place and manage your library
+
+1. In Discover, choose **Add a place** and search the catalog. Open an existing outlet or enter the details for a different branch. Coordinates are optional. An outlet needs both to appear on the map.
+2. Open the outlet and **Save place**. In **Your library**, edit your visit status, rating, favourite dishes and note. Add original links under **Discovery sources**.
+3. In **Saved**, create a playlist and add the place with an optional playlist note. You can rename or delete the playlist, and edit or remove a membership. An outlet can appear in multiple playlists.
+4. **Unsave place** archives the bookmark. Restore it from **Unsaved places**. Its notes, sources and playlist memberships remain available. Link-only saves can be attached to an existing outlet using **Link to a restaurant**.
+
+`POST /restaurants` creates an outlet, and `PATCH /restaurants/:id` edits its catalog fields. A conflict returns HTTP 409 with the existing outlet ID when available. The duplicate key is based on the name, city, neighbourhood and address after case and punctuation normalization. The write checks legacy rows too. Different addresses can represent different branches. Address abbreviations and approximate spellings still require a manual check.
+
+`GET /library` returns the single local library. Create saves with `POST /library/places` and edit or archive them with `PATCH /library/places/:id`. Add sources with `POST /library/places/:id/sources`, and edit or delete individual sources using their IDs. Playlist names are editable, and deleting a playlist cascades only to its memberships. No write path deletes a restaurant as part of a library operation.
+
+Run `npm run db:deploy` to add the library fields and backfill existing original links into the new sources table. Existing saves and playlists were already PostgreSQL-backed, so there is no browser storage import step. Links are stored as HTTP(S) URLs and are not fetched by Savora. Keep the Next.js and Express servers on loopback or behind a private network boundary because these write routes have no login.
+
 ## Learning agreement
 
 Discuss each feature and its design before implementing it. Review the learner's approach, explain concepts and tradeoffs, agree on a small step, implement, then verify. Do not build ahead into later milestones.
 
 Discover supports keyword and neighbourhood search. Use **Save place** to bookmark a restaurant with a note, then open **Saved** to organize the library into playlists. Discover searches both kinds of note and shows the text when it matches. Discover and playlists can map outlets with known locations using Leaflet and OpenStreetMap tiles. The seed contains illustrative entries alongside a small set of named Bengaluru outlets with listing sources. The library is shared by this local app instance and requires no login. Authentication and AI recommendations are future slices.
+
+## Search and import real places
+
+1. Create a free [Geoapify API key](https://www.geoapify.com/get-started-with-maps-api/), put it in `.env` as `GEOAPIFY_API_KEY`, and restart Express. The Next.js client never receives the key.
+2. In [Add a Place](http://127.0.0.1:3001/places/new), open **Search outside Savora** and enter a name, city, or neighbourhood. Search can be left blank by name to explore an area. **Use my location** is optional and requires browser permission. Coordinates are sent to Geoapify only when you submit the nearby search. Savora does not persist your position. Distances are straight-line estimates.
+3. Select a result, check the branch on the map, and correct the fields before importing. **Save to my library** is selected by default. You can also select a playlist. Import, provenance, and any save and playlist membership are written in one transaction.
+4. For an existing outlet, open **Edit restaurant information → Find missing information**. Pick the same physical outlet and review the proposed fields. Enrichment fills blank catalog fields only. Existing edits and personal notes are preserved.
+
+| Express endpoint | Request and response |
+|---|---|
+| `POST /external-places/search` | `{ city, name?, locality?, nearby?: { latitude, longitude } }` returns up to 20 normalized results with optional distance and local outlet ID. |
+| `POST /external-places/import` | `{ providerPlaceId, restaurant, save?, playlistId? }` imports the reviewed fields and returns `{ id }`. Repeat imports return HTTP 409 with the linked outlet ID. |
+| `POST /external-places/enrich/:id` | `{ providerPlaceId }` links the source and fills missing fields, returning HTTP 204. An identity conflict returns 409. |
+
+The additive migration adds an optional catalog website and a provenance table keyed by provider and provider place ID. Existing catalog and personal records are preserved. Run `npm run db:deploy` after updating.
+
+Geoapify primarily uses OpenStreetMap. Coverage, cuisine, website, and address detail vary by outlet in India. The free plan includes 3,000 credits per day. A capped Places search costs one credit, plus a geocode call for an uncached city or neighbourhood. Nearby searches use one Places call. Savora uses an in-memory cache for resolved search areas and keeps reviewed import previews for 15 minutes. A server restart clears previews. There is no background refresh or autocomplete. Requests time out, and rate limits and missing credentials surface in the form. Manual entry is available with or without the key. Duplicate checks use provider IDs, the local outlet identity, and a near-identical pin check for the same name and city. Different spellings and inconsistent mapping can still require manual verification.
+
+[Geoapify documents storage and attribution for Places results](https://www.geoapify.com/places-api/). Savora displays Geoapify and OpenStreetMap attribution. If distributing a derived places database, review the [OpenStreetMap ODbL terms](https://www.openstreetmap.org/copyright) first. Google Places has broader storage and map-display restrictions. Public Overpass is keyless, but is a shared service intended for modest OSM queries. The API tests mock Geoapify and do not use real credits.

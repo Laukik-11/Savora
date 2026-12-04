@@ -1,19 +1,7 @@
 import "server-only";
 
-export type SavedPlace = {
-  id: string;
-  restaurantId: string | null;
-  name: string | null;
-  sourceUrl: string | null;
-  note: string | null;
-  restaurant: { name: string; locality: string; latitude: number | null; longitude: number | null } | null;
-};
-
-export type Playlist = {
-  id: string;
-  name: string;
-  entries: { savedPlaceId: string; note: string | null }[];
-};
+import type { SavedPlace, Playlist } from "@shared/library";
+export type { SavedPlace, Playlist } from "@shared/library";
 
 type Library = { places: SavedPlace[]; playlists: Playlist[] };
 

@@ -2,15 +2,19 @@ import type { Restaurant } from "@shared/restaurant";
 import { LibraryForm } from "@/components/library-form";
 import { savePlace } from "@/app/saved/actions";
 import Link from "next/link";
+import { VisitSignals } from "@/components/visit-signals";
+import type { PersonalSignals } from "@shared/visit";
+import { GeoapifyCredit } from "@/components/geoapify-credit";
 
 type RestaurantCardProps = {
   restaurant: Restaurant;
   savedNote?: string | null;
   matchingNote?: string;
   detail?: boolean;
+  signals?: PersonalSignals;
 };
 
-export function RestaurantCard({ restaurant, savedNote, matchingNote, detail }: RestaurantCardProps) {
+export function RestaurantCard({ restaurant, savedNote, matchingNote, detail, signals }: RestaurantCardProps) {
   return (
     <article className="border border-outline bg-surface p-5" aria-labelledby={`name-${restaurant.id}`}>
       <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
@@ -33,13 +37,16 @@ export function RestaurantCard({ restaurant, savedNote, matchingNote, detail }: 
       </p>}
       {restaurant.listingUrl ? (
         <a className="mt-2 inline-block text-sm font-bold text-accent underline" href={restaurant.listingUrl}>Listing source</a>
-      ) : <p className="mt-2 text-xs text-muted">Sample listing</p>}
+      ) : null}
+      {restaurant.website && <p className="mt-2 text-sm"><a className="font-bold text-accent underline" href={restaurant.website}>Restaurant website</a></p>}
+      {restaurant.externalProvider && <div className="mt-2"><GeoapifyCredit /></div>}
 
       <ul className="mt-4 flex flex-wrap gap-1.5" aria-label="Cuisines">
         {restaurant.cuisines.map((cuisine) => (
           <li className="border border-outline px-2 py-1 text-xs" key={cuisine}>{cuisine}</li>
         ))}
       </ul>
+      <div className="mt-4"><VisitSignals restaurantId={restaurant.id} signals={signals} history={detail} /></div>
       <details className="mt-4 border-t border-outline pt-3">
         <summary className="w-fit cursor-pointer font-bold text-accent">{savedNote !== undefined ? "From your saves · Edit note" : "Save place"}</summary>
         <div className="mt-2">
@@ -49,6 +56,10 @@ export function RestaurantCard({ restaurant, savedNote, matchingNote, detail }: 
               Why save it? (optional)
               <input className="border border-outline px-3 py-2" name="note" maxLength={500} defaultValue={savedNote ?? ""} />
             </label>
+            {detail && <label className="grid gap-1 text-sm">
+              Original link (optional)
+              <input className="border border-outline px-3 py-2" name="sourceUrl" type="url" maxLength={2048} />
+            </label>}
           </LibraryForm>
         </div>
       </details>

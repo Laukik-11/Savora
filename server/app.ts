@@ -1,7 +1,8 @@
 import express from "express";
 import { cuisines, restaurants } from "./modules/restaurants/restaurant.routes";
-import { library } from "./library";
+import { library } from "./modules/library/library.routes";
 import { handleApiError } from "./middleware/api-error";
+import { external } from "./modules/external-places/external.routes";
 
 export const app = express();
 app.disable("x-powered-by");
@@ -9,6 +10,7 @@ app.disable("x-powered-by");
 app.use("/restaurants", restaurants);
 app.use("/cuisines", cuisines);
 app.use("/library", library);
+app.use("/external-places", external);
 
 app.use((_request, response) => {
   response.status(404).json({ error: { message: "Route not found" } });

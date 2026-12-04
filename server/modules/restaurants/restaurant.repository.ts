@@ -13,6 +13,8 @@ const restaurantSelect = {
   latitude: true,
   longitude: true,
   listingUrl: true,
+  website: true,
+  sources: { where: { provider: "geoapify" }, select: { provider: true } },
   cuisines: { orderBy: { cuisine: { name: "asc" } }, select: { cuisine: { select: { name: true } } } },
 } satisfies Prisma.RestaurantSelect;
 
@@ -24,6 +26,8 @@ function toRestaurant(row: RestaurantRow): Restaurant {
     name: row.name,
     type: row.type,
     description: row.description,
+    ...(row.website && { website: row.website }),
+    ...(row.sources.length > 0 && { externalProvider: "geoapify" as const }),
     ...(row.listingUrl && { listingUrl: row.listingUrl }),
     ...(row.latitude !== null && row.longitude !== null && {
       coordinates: { latitude: row.latitude, longitude: row.longitude },
@@ -42,7 +46,7 @@ function searchTerm(term: string, includeSavedNotes: boolean): Prisma.Restaurant
     { cuisines: { some: { cuisine: { name: match } } } },
   ];
   if (includeSavedNotes) {
-    catalog.push({ savedPlace: { is: { OR: [
+    catalog.push({ savedPlace: { is: { isSaved: true, OR: [
       { note: match }, { entries: { some: { note: match } } },
     ] } } });
   }
@@ -67,7 +71,7 @@ export async function findRestaurants(filters: RestaurantFilters, pagination?: {
   if (pagination && filters.includeSavedNotes && !filters.sort && !filters.order) {
     // Page across two ordered groups so saves come first across the whole result set.
     return db.$transaction(async tx => {
-      const saved = { ...where, savedPlace: { isNot: null } };
+      const saved = { ...where, savedPlace: { is: { isSaved: true } } };
       const countSaved = await tx.restaurant.count({ where: saved });
       const total = await tx.restaurant.count({ where });
       const first = pagination.skip < countSaved ? await tx.restaurant.findMany({
@@ -78,7 +82,7 @@ export async function findRestaurants(filters: RestaurantFilters, pagination?: {
       }) : [];
       const remaining = pagination.take - first.length;
       const second = remaining > 0 ? await tx.restaurant.findMany({
-        where: { ...where, savedPlace: { is: null } },
+        where: { ...where, OR: [{ savedPlace: { is: null } }, { savedPlace: { is: { isSaved: false } } }] },
         orderBy: [{ name: "asc" }, { id: "asc" }],
         select: restaurantSelect,
         skip: Math.max(0, pagination.skip - countSaved),
