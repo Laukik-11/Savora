@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getLibrary, type SavedPlace } from "@/lib/library";
 import { LibraryForm } from "@/components/library-form";
+import { PlaylistMap } from "@/components/place-map";
 import { addPlaylistPlace, createPlaylist, savePlace } from "./actions";
 
 const field = "w-full border border-outline bg-surface px-3 py-2";
@@ -48,6 +49,12 @@ export default async function SavedPage() {
                     return <li key={entry.savedPlaceId}><strong>{placeName(place)}</strong>{entry.note && <p>{entry.note}</p>}</li>;
                   })}
                 </ul>
+                {playlist.entries.length > 0 && <PlaylistMap places={playlist.entries.flatMap(entry => {
+                  const restaurant = places.get(entry.savedPlaceId)?.restaurant;
+                  return restaurant && restaurant.latitude !== null && restaurant.longitude !== null
+                    ? [{ ...restaurant, latitude: restaurant.latitude, longitude: restaurant.longitude, saved: true }]
+                    : [];
+                })} />}
                 {library.places.length > 0 && <LibraryForm action={addPlaylistPlace} label="Save to playlist">
                   <input type="hidden" name="playlistId" value={playlist.id} />
                   <label>Place<select className={field} name="savedPlaceId" required>

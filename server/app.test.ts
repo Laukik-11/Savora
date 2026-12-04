@@ -28,6 +28,7 @@ test("PostgreSQL-backed restaurant API and relationship constraints", async (t) 
           address: "Test address",
           locality: index === 0 ? "First locality" : "Second locality",
           city: "Test city",
+          ...(index === 0 && { latitude: 12.9794, longitude: 77.6406, listingUrl: "https://example.com/outlet" }),
         })),
       });
       await tx.cuisine.createMany({
@@ -49,6 +50,9 @@ test("PostgreSQL-backed restaurant API and relationship constraints", async (t) 
       const first = branches.find((restaurant) => restaurant.id === restaurantIds[0]);
       const second = branches.find((restaurant) => restaurant.id === restaurantIds[1]);
       assert.equal(first.location.locality, "First locality");
+      assert.deepEqual(first.coordinates, { latitude: 12.9794, longitude: 77.6406 });
+      assert.equal(first.listingUrl, "https://example.com/outlet");
+      assert.equal(second.coordinates, undefined);
       assert.deepEqual(first.cuisines, [`${prefix}-Cuisine-0`, `${prefix}-Cuisine-1`]);
       assert.deepEqual(second.cuisines, [], "An outlet without cuisines must still be returned");
     });

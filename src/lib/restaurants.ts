@@ -10,12 +10,20 @@ function isRestaurant(value: unknown): value is Restaurant {
   if (typeof value !== "object" || value === null) return false;
   const restaurant = value as Record<string, unknown>;
   const location = restaurant.location;
+  const coordinates = restaurant.coordinates;
 
   return (
     typeof restaurant.id === "string" &&
     typeof restaurant.name === "string" &&
     typeof restaurant.type === "string" &&
     typeof restaurant.description === "string" &&
+    (restaurant.listingUrl === undefined || typeof restaurant.listingUrl === "string") &&
+    (coordinates === undefined || (
+      typeof coordinates === "object" && coordinates !== null &&
+      "latitude" in coordinates && typeof coordinates.latitude === "number" &&
+      "longitude" in coordinates && typeof coordinates.longitude === "number" &&
+      Math.abs(coordinates.latitude) <= 90 && Math.abs(coordinates.longitude) <= 180
+    )) &&
     Array.isArray(restaurant.cuisines) &&
     restaurant.cuisines.every((cuisine: unknown) => typeof cuisine === "string") &&
     typeof location === "object" &&

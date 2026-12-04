@@ -22,7 +22,7 @@ library.get("/", async (_request, response) => {
   const [places, playlists] = await db.$transaction([
     db.savedPlace.findMany({
       orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-      include: { restaurant: { select: { name: true, locality: true } } },
+      include: { restaurant: { select: { name: true, locality: true, latitude: true, longitude: true } } },
     }),
     db.playlist.findMany({ orderBy: { name: "asc" }, include: { entries: true } }),
   ]);

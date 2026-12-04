@@ -12,6 +12,9 @@ export async function listRestaurants(): Promise<Restaurant[]> {
       address: true,
       locality: true,
       city: true,
+      latitude: true,
+      longitude: true,
+      listingUrl: true,
       cuisines: {
         orderBy: { cuisine: { name: "asc" } },
         select: { cuisine: { select: { name: true } } },
@@ -25,6 +28,10 @@ export async function listRestaurants(): Promise<Restaurant[]> {
     name: row.name,
     type: row.type,
     description: row.description,
+    ...(row.listingUrl && { listingUrl: row.listingUrl }),
+    ...(row.latitude !== null && row.longitude !== null && {
+      coordinates: { latitude: row.latitude, longitude: row.longitude },
+    }),
     location: {
       address: row.address,
       locality: row.locality,

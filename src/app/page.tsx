@@ -22,8 +22,9 @@ export default async function HomePage() {
       <main>
         {result.ok ? <Discover restaurants={result.restaurants} saved={library?.places.flatMap(place => place.restaurantId ? [{
           restaurantId: place.restaurantId,
-          note: [place.note, ...library.playlists.flatMap(playlist => playlist.entries
-            .filter(entry => entry.savedPlaceId === place.id).map(entry => entry.note))].filter(Boolean).join(" "),
+          notes: [place.note, ...library.playlists.flatMap(playlist => playlist.entries
+            .filter(entry => entry.savedPlaceId === place.id).map(entry => entry.note))]
+            .filter((note): note is string => Boolean(note)),
           savedNote: place.note,
         }] : []) ?? []} /> : (
           <>
@@ -33,7 +34,7 @@ export default async function HomePage() {
         )}
       </main>
       <footer className="mt-7 border-t border-outline pt-4 pb-6 text-muted">
-        <small>Local preview · Sample restaurant data</small>
+        <small>Bengaluru pilot · Includes sample listings</small>
       </footer>
     </div>
   );

@@ -10,4 +10,6 @@ export type Restaurant = {
     address: string;
   };
   description: string;
+  listingUrl?: string;
+  coordinates?: { latitude: number; longitude: number };
 };

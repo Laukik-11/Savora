@@ -12,6 +12,8 @@ async function seed() {
           name: restaurant.name,
           type: restaurant.type,
           description: restaurant.description,
+          listingUrl: restaurant.listingUrl,
+          ...restaurant.coordinates,
           ...restaurant.location,
         },
         update: {},

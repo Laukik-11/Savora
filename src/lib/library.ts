@@ -6,7 +6,7 @@ export type SavedPlace = {
   name: string | null;
   sourceUrl: string | null;
   note: string | null;
-  restaurant: { name: string; locality: string } | null;
+  restaurant: { name: string; locality: string; latitude: number | null; longitude: number | null } | null;
 };
 
 export type Playlist = {

@@ -5,9 +5,10 @@ import { savePlace } from "@/app/saved/actions";
 type RestaurantCardProps = {
   restaurant: Restaurant;
   savedNote?: string | null;
+  matchingNote?: string;
 };
 
-export function RestaurantCard({ restaurant, savedNote }: RestaurantCardProps) {
+export function RestaurantCard({ restaurant, savedNote, matchingNote }: RestaurantCardProps) {
   return (
     <article className="border border-outline bg-surface p-5" aria-labelledby={`name-${restaurant.id}`}>
       <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
@@ -20,6 +21,12 @@ export function RestaurantCard({ restaurant, savedNote }: RestaurantCardProps) {
         {restaurant.location.locality}, {restaurant.location.city}
       </p>
       <p className="mt-3 leading-relaxed">{restaurant.description}</p>
+      {matchingNote && <p className="mt-2 border-l-2 border-accent pl-2 text-sm wrap-break-word">
+        <strong>Matching note</strong> · {matchingNote}
+      </p>}
+      {restaurant.listingUrl ? (
+        <a className="mt-2 inline-block text-sm font-bold text-accent underline" href={restaurant.listingUrl}>Listing source</a>
+      ) : <p className="mt-2 text-xs text-muted">Sample listing</p>}
 
       <ul className="mt-4 flex flex-wrap gap-1.5" aria-label="Cuisines">
         {restaurant.cuisines.map((cuisine) => (
