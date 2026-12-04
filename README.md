@@ -42,7 +42,7 @@ Terminal 2:
 npm run dev
 ```
 
-Open the Local URL printed by Next.js, normally http://localhost:3000. It may choose another port when 3000 is occupied.
+Open http://localhost:3001 for the Next.js development app.
 
 `API_BASE_URL` tells the Next.js server where Express runs. `DATABASE_URL` tells Express/Prisma where PostgreSQL runs. Neither uses a `NEXT_PUBLIC_` prefix. Express and Prisma scripts load `.env` with dotenv; Next.js also loads `.env` and can override it with `.env.local`. `API_PORT` can override Express's default port 4000.
 
