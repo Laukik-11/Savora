@@ -1,9 +1,5 @@
 import "server-only";
-import type { Restaurant } from "@/types/restaurant";
-
-type RestaurantsResult =
-  | { ok: true; restaurants: Restaurant[] }
-  | { ok: false; message: string };
+import type { Restaurant, RestaurantPage } from "@shared/restaurant";
 
 // HTTP JSON is external input. A TypeScript type alone cannot validate it.
 function isRestaurant(value: unknown): value is Restaurant {
@@ -34,34 +30,57 @@ function isRestaurant(value: unknown): value is Restaurant {
   );
 }
 
-export async function getRestaurants(): Promise<RestaurantsResult> {
-  const baseUrl = process.env.API_BASE_URL ?? "http://127.0.0.1:4000";
-
+async function catalogResponse(path: string) {
   try {
-    const response = await fetch(new URL("/restaurants", baseUrl), {
+    const baseUrl = process.env.API_BASE_URL ?? "http://127.0.0.1:4000";
+    return await fetch(new URL(path, baseUrl), {
       cache: "no-store",
       signal: AbortSignal.timeout(5000),
     });
-
-    // fetch rejects for network failures, but not for HTTP 4xx/5xx statuses.
-    if (!response.ok) {
-      console.error("Restaurant API returned HTTP", response.status);
-      return { ok: false, message: "We couldn’t load restaurants. Please try again later." };
-    }
-
-    const data: unknown = await response.json();
-    if (!Array.isArray(data) || !data.every(isRestaurant)) {
-      console.error("Restaurant API returned an invalid response shape");
-      return { ok: false, message: "We couldn’t load restaurants. Please try again later." };
-    }
-
-    return { ok: true, restaurants: data };
-  } catch (error) {
-    // Technical details stay in the server terminal, not the rendered UI.
-    console.error("Restaurant API request failed:", error instanceof Error ? error.message : "Unknown error");
-    return {
-      ok: false,
-      message: "The restaurant service is temporarily unavailable. Please try again later.",
-    };
+  } catch {
+    return null;
   }
+}
+
+export async function getRestaurantPage(params: URLSearchParams): Promise<RestaurantPage | null> {
+  const response = await catalogResponse(`/restaurants?${params}`);
+  if (!response?.ok) return null;
+
+  try {
+    const result = await response.json();
+    if (!Array.isArray(result?.data) || !result.data.every(isRestaurant) ||
+        !result.pagination || !["page", "limit", "total", "totalPages"].every(
+          key => Number.isSafeInteger(result.pagination[key]) && result.pagination[key] >= 0,
+        ) || result.pagination.page < 1 || result.pagination.limit < 1 ||
+        typeof result.pagination.hasNextPage !== "boolean" || typeof result.pagination.hasPreviousPage !== "boolean") return null;
+    return result;
+  } catch {
+    return null;
+  }
+}
+
+export async function getRestaurant(id: string): Promise<Restaurant | "missing" | null> {
+  const response = await catalogResponse(`/restaurants/${encodeURIComponent(id)}`);
+  if (response?.status === 404 || response?.status === 400) return "missing";
+  if (!response?.ok) return null;
+  const result: unknown = await response.json().catch(() => null);
+  return isRestaurant(result) ? result : null;
+}
+
+export async function getOptions() {
+  const [places, cuisines] = await Promise.all([
+    catalogResponse("/restaurants/localities"),
+    catalogResponse("/cuisines"),
+  ]);
+  const locations: unknown = places?.ok ? await places.json().catch(() => null) : null;
+  const cuisineList: unknown = cuisines?.ok ? await cuisines.json().catch(() => null) : null;
+
+  return {
+    locations: Array.isArray(locations) ? locations.filter(
+      (row): row is { city: string; locality: string } => typeof row?.city === "string" && typeof row?.locality === "string",
+    ) : [],
+    cuisines: Array.isArray(cuisineList) ? cuisineList.flatMap(
+      row => typeof row?.name === "string" ? [row.name] : [],
+    ) : [],
+  };
 }

@@ -1,14 +1,16 @@
-import type { Restaurant } from "@/types/restaurant";
+import type { Restaurant } from "@shared/restaurant";
 import { LibraryForm } from "@/components/library-form";
 import { savePlace } from "@/app/saved/actions";
+import Link from "next/link";
 
 type RestaurantCardProps = {
   restaurant: Restaurant;
   savedNote?: string | null;
   matchingNote?: string;
+  detail?: boolean;
 };
 
-export function RestaurantCard({ restaurant, savedNote, matchingNote }: RestaurantCardProps) {
+export function RestaurantCard({ restaurant, savedNote, matchingNote, detail }: RestaurantCardProps) {
   return (
     <article className="border border-outline bg-surface p-5" aria-labelledby={`name-${restaurant.id}`}>
       <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
@@ -16,10 +18,15 @@ export function RestaurantCard({ restaurant, savedNote, matchingNote }: Restaura
         <span className="bg-soft px-2 py-1 text-xs">{restaurant.location.locality}</span>
       </div>
 
-      <h3 className="text-2xl tracking-[-0.035em]" id={`name-${restaurant.id}`}>{restaurant.name}</h3>
+      {detail ? <h1 className="text-display" id={`name-${restaurant.id}`}>{restaurant.name}</h1> : (
+        <h3 className="text-2xl tracking-[-0.035em]" id={`name-${restaurant.id}`}>
+          <Link href={`/places/${encodeURIComponent(restaurant.id)}`} className="hover:underline">{restaurant.name}</Link>
+        </h3>
+      )}
       <p className="mt-1 text-sm text-muted">
         {restaurant.location.locality}, {restaurant.location.city}
       </p>
+      {detail && <p className="mt-1 text-sm text-muted">{restaurant.location.address}</p>}
       <p className="mt-3 leading-relaxed">{restaurant.description}</p>
       {matchingNote && <p className="mt-2 border-l-2 border-accent pl-2 text-sm wrap-break-word">
         <strong>Matching note</strong> · {matchingNote}

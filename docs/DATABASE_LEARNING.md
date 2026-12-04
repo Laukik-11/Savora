@@ -75,6 +75,6 @@ Next.js → HTTP → Express route → repository → Prisma/driver → PostgreS
 
 Only Express and the local Prisma scripts access the database. The frontend receives the established restaurant JSON contract. A database read failure produces HTTP 503, and Next.js displays its existing friendly error message. There is no runtime fallback to the seed array.
 
-This is a small, unpaginated catalog read. Search indexes, pagination, restaurant writes, users, saved places, authentication, and deployment packaging are future steps. No scale or latency targets have been measured.
+The catalog now supports database filtering and offset pagination. Saved places and playlists have their own local tables. Search indexes can be evaluated as the catalog grows. See the README for API examples, pagination trade-offs, and the current verification steps.
 
 The integration test creates temporary records with unique IDs and removes only those records. It checks database-backed HTTP reads, two cuisines on one outlet, an outlet with no cuisines, duplicate assignment rejection, missing-reference rejection, restricted cuisine deletion, and cascading assignment deletion.

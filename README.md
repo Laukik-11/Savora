@@ -2,9 +2,7 @@
 
 ## Current step
 
-Next.js renders a restaurant list by fetching a separate Express API. Express now reads PostgreSQL through Prisma 7 instead of reading an in-memory array. The frontend's restaurant response shape stays the same.
-
-Each physical outlet has its own ID. Restaurant information is illustrative learning data, not verified business information.
+Discover reads a paginated Bengaluru catalog from Express and supports search, filters, sorting, outlet details, and a map for the current page. Savora uses Next.js, Express, Prisma, and PostgreSQL. Docker Compose runs PostgreSQL locally. The catalog includes illustrative rows alongside sourced listings.
 
 ## First setup
 
@@ -69,24 +67,85 @@ npm run db:studio
 
 `db:generate` creates the TypeScript client. `db:migrate` generates development migrations for schema changes. `db:deploy` applies checked-in pending migrations. `db:studio` opens a database editor for inspection; remember that edits there change persisted data.
 
-## Read the code in this order
+## Restaurant API
 
-1. `prisma/schema.prisma`: Restaurant, Cuisine, and the explicit RestaurantCuisine join table.
-2. `prisma/migrations/*/migration.sql`: the actual SQL creating tables, keys, and constraints.
-3. `prisma/seed.ts` and `prisma/seed-data.ts`: repeatable insertion of illustrative outlets.
-4. `server/db.ts`: one database client and connection pool per API process.
-5. `server/restaurant-repository.ts`: selects database fields and maps the relation rows into the frontend's restaurant shape.
-6. `server/app.ts`: GET /restaurants returns JSON or a controlled HTTP 503 when the database read fails.
-7. `src/lib/restaurants.ts`: the Next.js server makes the HTTP call, validates response shape, and handles failures.
-8. `src/app/page.tsx`: renders cards or a friendly message. `src/app/error.tsx` handles unexpected rendering failures.
+| Request | Response |
+|---|---|
+| `GET /restaurants` | All outlets in a JSON array ordered by name, then ID |
+| `GET /restaurants/:id` | One outlet, including cuisine names and optional map coordinates |
+| `GET /restaurants/localities` | Unique `{ city, locality }` pairs for filter options |
+| `GET /cuisines` | Alphabetical array of `{ id, name }` |
 
-See [the join and database learning notes](docs/DATABASE_LEARNING.md) for SQL examples, design alternatives, migration concepts, and current limits.
+List parameters can be combined.
+
+| Parameter | Behavior |
+|---|---|
+| `search` | Case-insensitive terms across outlet name, type, description, city, neighbourhood, and cuisine names |
+| `city`, `locality`, `cuisine` | Case-insensitive exact filters |
+| `sort`, `order` | `name` or `createdAt`, with `asc` or `desc`. ID breaks ties. |
+| `page`, `limit` | Either opts into a paginated response. Defaults are page 1 and 20 results, with a limit of 100. |
+| `includeSavedNotes` | Opts into matching the local library and playlist notes. Paginated Discover also puts saved outlets first when no explicit sort is selected. |
+
+Example when the filters match no outlets:
+
+```sh
+curl 'http://127.0.0.1:4000/restaurants?search=coffee&city=Bengaluru&cuisine=Italian&page=1&limit=10'
+```
+
+```json
+{
+  "data": [],
+  "pagination": {
+    "page": 1,
+    "limit": 10,
+    "total": 0,
+    "totalPages": 0,
+    "hasNextPage": false,
+    "hasPreviousPage": false
+  }
+}
+```
+
+Without `page` or `limit`, filtered results still use the existing array response. Invalid inputs return HTTP 400, unknown outlet IDs return 404, database read failures return 503, and unexpected errors return 500. Restaurant errors use `{ "error": { "message": "..." } }`. Validation errors can also include an `error.details` array. The local library retains its existing API format.
+
+## Backend architecture
+
+```text
+server/
+├── app.ts
+├── index.ts
+├── db.ts
+├── library.ts
+├── middleware/
+│   └── api-error.ts
+└── modules/
+    └── restaurants/
+        ├── restaurant.routes.ts
+        ├── restaurant.controller.ts
+        ├── restaurant.schema.ts
+        ├── restaurant.service.ts
+        └── restaurant.repository.ts
+shared/
+└── restaurant.ts
+```
+
+`index.ts` starts Express and closes the Prisma connection on shutdown. `app.ts` mounts routers and the API error handler. The restaurant controller validates request inputs using Zod schemas, delegates listing policy to the service, and translates outcomes into HTTP responses. The repository owns Prisma filters, projections and ordering. Restaurant detail and lookup reads use the repository directly. Both apps import the same API contract from `shared/restaurant.ts`.
+
+Next.js reads URL filters in the server-rendered Discover page. The filter form debounces text input and resets the page when a filter changes. The catalog API performs the filtering and pagination, while the browser owns the List/Map toggle. Existing saves and playlists continue to use their local library routes.
+
+## Pagination and query performance
+
+Offset pagination supports numbered pages and a total count. Costs grow with deeper offsets, and inserts between separate requests can shift page boundaries. A cursor tied to the sort key and ID would suit long scrolling lists, with less direct support for arbitrary page jumps. Counts and rows for a single response use a repeatable-read transaction. Restaurant reads select cuisine relationships in the Prisma query shape and avoid per-outlet lookups.
+
+This milestone requires no database migration. Existing primary keys, the unique cuisine name index, and the restaurant/cuisine join key remain in use. The starter catalog is too small to justify extra indexes. To evaluate them with realistic data, compare `EXPLAIN (ANALYZE, BUFFERS)` for common filters and a deep offset. A B-tree may help a selective exact filter or sort when its index expression matches the query. A leading-wildcard case-insensitive search is a candidate for PostgreSQL trigram indexing if measurements justify it. [Database learning notes](docs/DATABASE_LEARNING.md)
 
 ## Try the complete flow
 
-Visit the API URL to see JSON, then load the frontend. Stop PostgreSQL and reload: the API returns HTTP 503 and the UI shows its error message. Start PostgreSQL again and reload: the same persisted records return. Stopping only Express also produces the frontend's service-unavailable message.
-
-The page uses `await connection()` before its uncached fetch, so it reads at request time. A client state change alone does not rerun a parent Server Component. The browser does not directly call Express in this flow, so browser CORS permission is not required for the Next.js-to-Express request.
+1. Run PostgreSQL, Express, and Next.js using the setup above.
+2. Open Discover, type a search, and check that the URL updates after you pause. Try a cuisine, neighbourhood, and sort together.
+3. Open a restaurant by clicking its name. Save it with a distinctive note and search for that note back in Discover.
+4. Use `limit=1` in the API URL to exercise pagination against the starter catalog. Try `limit=101` for the validation response or an unknown outlet ID for a 404.
+5. Run the PostgreSQL-backed API suite, lint, type checking, and the production build using the commands above.
 
 ## Learning agreement
 

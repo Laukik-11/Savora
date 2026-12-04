@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Map as LeafletMap } from "leaflet";
 
-type MapPlace = {
+export type MapPlace = {
   name: string;
   locality: string;
   latitude: number;

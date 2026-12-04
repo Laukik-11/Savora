@@ -1,4 +1,4 @@
-import type { Restaurant } from "../src/types/restaurant";
+import type { Restaurant } from "../shared/restaurant";
 
 // Illustrative fixtures for learning, not verified business information.
 // The two Meghana entries demonstrate separate outlet identities.

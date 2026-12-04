@@ -57,6 +57,52 @@ test("PostgreSQL-backed restaurant API and relationship constraints", async (t) 
       assert.deepEqual(second.cuisines, [], "An outlet without cuisines must still be returned");
     });
 
+    await t.test("details resolve a physical outlet and distinguish invalid and missing IDs", async () => {
+      const detail = await fetch(`${baseUrl}/restaurants/${restaurantIds[0]}`);
+      assert.equal(detail.status, 200);
+      assert.deepEqual((await detail.json()).cuisines, [`${prefix}-Cuisine-0`, `${prefix}-Cuisine-1`]);
+      assert.equal((await fetch(`${baseUrl}/restaurants/${prefix}-missing`)).status, 404);
+      assert.equal((await fetch(`${baseUrl}/restaurants/invalid%20id`)).status, 400);
+    });
+
+    await t.test("database filters combine and paginate with deterministic ties", async () => {
+      const list = async (query: Record<string, string>) => {
+        const response = await fetch(`${baseUrl}/restaurants?${new URLSearchParams(query)}`);
+        assert.equal(response.status, 200);
+        return response.json();
+      };
+      const common = { city: "TEST CITY", search: "TEMPORARY fixture", sort: "name", order: "desc" };
+      const matches = await list({ ...common, cuisine: `${prefix}-CUISINE-0` });
+      assert.ok(matches.some((restaurant: { id: string }) => restaurant.id === restaurantIds[0]));
+      assert.ok(!matches.some((restaurant: { id: string }) => restaurant.id === restaurantIds[1]));
+      const first = await list({ ...common, page: "1", limit: "1" });
+      const second = await list({ ...common, page: "2", limit: "1" });
+      assert.equal(first.data[0].id, restaurantIds[0]);
+      assert.equal(second.data[0].id, restaurantIds[1]);
+      assert.deepEqual(first.pagination, { page: 1, limit: 1, total: 2, totalPages: 2, hasNextPage: true, hasPreviousPage: false });
+      assert.equal(second.pagination.hasNextPage, false);
+      assert.deepEqual((await list({ ...common, page: "3", limit: "1" })).data, []);
+      assert.deepEqual(await list({ search: `${prefix}-%_` }), []);
+      const empty = await list({ city: prefix, limit: "1" });
+      assert.deepEqual(empty.data, []);
+      assert.equal(empty.pagination.totalPages, 0);
+    });
+
+    await t.test("rejects invalid query values and lists cuisines once in order", async () => {
+      for (const query of ["page=0", "limit=101", "page=1.5", "sort=description", "order=down", "search=a&search=b", "city=%20"]) {
+        const response = await fetch(`${baseUrl}/restaurants?${query}`);
+        assert.equal(response.status, 400, query);
+        assert.equal(typeof (await response.json()).error.message, "string");
+      }
+      const response = await fetch(`${baseUrl}/cuisines`);
+      assert.equal(response.status, 200);
+      const cuisines = await response.json();
+      assert.deepEqual(cuisines.filter((entry: { id: string }) => cuisineIds.includes(entry.id)), [
+        { id: cuisineIds[0], name: `${prefix}-Cuisine-0` },
+        { id: cuisineIds[1], name: `${prefix}-Cuisine-1` },
+      ]);
+    });
+
     await t.test("duplicate assignments and dangling foreign keys are rejected by PostgreSQL", async () => {
       await assert.rejects(
         db.restaurantCuisine.create({ data: { restaurantId: restaurantIds[0], cuisineId: cuisineIds[0] } }),
@@ -107,6 +153,8 @@ test("PostgreSQL-backed restaurant API and relationship constraints", async (t) 
         assert.deepEqual(library.playlists.find((item: { id: string }) => item.id === playlist.id).entries, [
           { playlistId: playlist.id, savedPlaceId: first.id, note: "Bring Arjun here" },
         ]);
+        const search = await fetch(`${baseUrl}/restaurants?search=banana+Arjun&includeSavedNotes=true`);
+        assert.ok((await search.json()).some((restaurant: { id: string }) => restaurant.id === restaurantIds[0]));
       } finally {
         await db.playlist.deleteMany({ where: { name: prefix } });
         await db.savedPlace.deleteMany({ where: { OR: [{ restaurantId: restaurantIds[0] }, { sourceUrl }] } });
