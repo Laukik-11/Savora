@@ -1,0 +1,43 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../server/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// One row per physical outlet. Names are deliberately not unique.
+model Restaurant {
+  id          String              @id @default(cuid())
+  name        String
+  type        String
+  description String
+  address     String
+  locality    String
+  city        String
+  createdAt   DateTime            @default(now()) @map("created_at")
+  updatedAt   DateTime            @updatedAt @map("updated_at")
+  cuisines    RestaurantCuisine[]
+
+  @@map("restaurants")
+}
+
+model Cuisine {
+  id          String              @id @default(cuid())
+  name        String              @unique
+  restaurants RestaurantCuisine[]
+
+  @@map("cuisines")
+}
+
+// One assignment of a cuisine to an outlet, with no duplicate pairs.
+model RestaurantCuisine {
+  restaurantId String     @map("restaurant_id")
+  cuisineId    String     @map("cuisine_id")
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  cuisine      Cuisine    @relation(fields: [cuisineId], references: [id], onDelete: Restrict)
+
+  @@id([restaurantId, cuisineId])
+  @@map("restaurant_cuisines")
+}
