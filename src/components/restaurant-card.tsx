@@ -6,21 +6,21 @@ type RestaurantCardProps = {
 
 export function RestaurantCard({ restaurant }: RestaurantCardProps) {
   return (
-    <article className="restaurant-card" aria-labelledby={`name-${restaurant.id}`}>
-      <div className="card-heading">
-        <span className="restaurant-type">{restaurant.type}</span>
-        <span className="outlet-label">{restaurant.location.locality}</span>
+    <article className="border border-outline bg-surface p-5" aria-labelledby={`name-${restaurant.id}`}>
+      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-extrabold text-accent">{restaurant.type}</span>
+        <span className="bg-soft px-2 py-1 text-xs">{restaurant.location.locality}</span>
       </div>
 
-      <h3 id={`name-${restaurant.id}`}>{restaurant.name}</h3>
-      <p className="restaurant-location">
+      <h3 className="text-2xl tracking-[-0.035em]" id={`name-${restaurant.id}`}>{restaurant.name}</h3>
+      <p className="mt-1 text-sm text-muted">
         {restaurant.location.locality}, {restaurant.location.city}
       </p>
-      <p className="restaurant-description">{restaurant.description}</p>
+      <p className="mt-3 leading-relaxed">{restaurant.description}</p>
 
-      <ul className="cuisines" aria-label="Cuisines">
+      <ul className="mt-4 flex flex-wrap gap-1.5" aria-label="Cuisines">
         {restaurant.cuisines.map((cuisine) => (
-          <li key={cuisine}>{cuisine}</li>
+          <li className="border border-outline px-2 py-1 text-xs" key={cuisine}>{cuisine}</li>
         ))}
       </ul>
     </article>
