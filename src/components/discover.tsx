@@ -10,13 +10,17 @@ function normalizeSearch(value: string) {
   return value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 }
 
-export function Discover({ restaurants }: { restaurants: Restaurant[] }) {
+export function Discover({ restaurants, saved }: {
+  restaurants: Restaurant[];
+  saved: { restaurantId: string; note: string; savedNote: string | null }[];
+}) {
   const [input, setInput] = useState("");
   const [query, setQuery] = useState("");
   const [locality, setLocality] = useState("");
 
   const localities = [...new Set(restaurants.map((restaurant) => restaurant.location.locality))].sort();
   const terms = normalizeSearch(query).split(/\s+/u).filter(Boolean);
+  const savesById = new Map(saved.map(place => [place.restaurantId, place]));
   const matches = restaurants.filter((restaurant) => {
     const searchableText = normalizeSearch([
       restaurant.name,
@@ -25,11 +29,12 @@ export function Discover({ restaurants }: { restaurants: Restaurant[] }) {
       restaurant.location.locality,
       restaurant.location.city,
       ...restaurant.cuisines,
+      savesById.get(restaurant.id)?.note ?? "",
     ].join(" "));
 
     return (!locality || restaurant.location.locality === locality) &&
       terms.every((term) => searchableText.includes(term));
-  });
+  }).sort((first, second) => Number(savesById.has(second.id)) - Number(savesById.has(first.id)));
 
   return (
     <>
@@ -62,7 +67,8 @@ export function Discover({ restaurants }: { restaurants: Restaurant[] }) {
         </div>
         {matches.length ? (
           <div className="grid gap-4 sm:grid-cols-2">
-            {matches.map((restaurant) => <RestaurantCard key={restaurant.id} restaurant={restaurant} />)}
+            {matches.map((restaurant) => <RestaurantCard key={restaurant.id} restaurant={restaurant}
+              savedNote={savesById.get(restaurant.id)?.savedNote} />)}
           </div>
         ) : (
           <p className="border border-outline bg-surface p-5">

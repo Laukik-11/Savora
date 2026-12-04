@@ -42,7 +42,7 @@ Terminal 2:
 npm run dev
 ```
 
-Open http://localhost:3001 for the Next.js development app.
+Open http://127.0.0.1:3001 for the Next.js development app.
 
 `API_BASE_URL` tells the Next.js server where Express runs. `DATABASE_URL` tells Express/Prisma where PostgreSQL runs. Neither uses a `NEXT_PUBLIC_` prefix. Express and Prisma scripts load `.env` with dotenv; Next.js also loads `.env` and can override it with `.env.local`. `API_PORT` can override Express's default port 4000.
 
@@ -92,4 +92,4 @@ The page uses `await connection()` before its uncached fetch, so it reads at req
 
 Discuss each feature and its design before implementing it. Review the learner's approach, explain concepts and tradeoffs, agree on a small step, implement, then verify. Do not build ahead into later milestones.
 
-Users, saved restaurants, personal notes, pagination, and search are future slices. Menus are outside the current scope.
+Discover supports keyword and neighbourhood search. Use **Save place** to bookmark a restaurant with a note, then open **Saved** to organize the library into playlists. Saved notes and playlist notes are searchable from Discover. The library is shared by this local app instance and requires no login. Authentication, the map, and AI recommendations are future slices.

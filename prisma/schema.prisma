@@ -19,6 +19,7 @@ model Restaurant {
   createdAt   DateTime            @default(now()) @map("created_at")
   updatedAt   DateTime            @updatedAt @map("updated_at")
   cuisines    RestaurantCuisine[]
+  savedPlace  SavedPlace?
 
   @@map("restaurants")
 }
@@ -40,4 +41,37 @@ model RestaurantCuisine {
 
   @@id([restaurantId, cuisineId])
   @@map("restaurant_cuisines")
+}
+
+model SavedPlace {
+  id           String          @id @default(cuid())
+  restaurantId String?         @unique @map("restaurant_id")
+  restaurant   Restaurant?     @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  name         String?
+  sourceUrl    String?         @unique @map("source_url")
+  note         String?
+  createdAt    DateTime        @default(now()) @map("created_at")
+  entries      PlaylistEntry[]
+
+  @@map("saved_places")
+}
+
+model Playlist {
+  id        String          @id @default(cuid())
+  name      String          @unique
+  entries   PlaylistEntry[]
+
+  @@map("playlists")
+}
+
+model PlaylistEntry {
+  playlistId   String     @map("playlist_id")
+  savedPlaceId String     @map("saved_place_id")
+  playlist     Playlist   @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  savedPlace   SavedPlace @relation(fields: [savedPlaceId], references: [id], onDelete: Cascade)
+  note         String?
+
+  @@id([playlistId, savedPlaceId])
+  @@index([savedPlaceId])
+  @@map("playlist_entries")
 }

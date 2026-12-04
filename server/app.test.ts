@@ -68,6 +68,47 @@ test("PostgreSQL-backed restaurant API and relationship constraints", async (t) 
       );
     });
 
+    await t.test("local saves and playlist memberships survive repeated requests", async () => {
+      const write = (path: string, body: object, method = "POST") =>
+        fetch(`${baseUrl}/library${path}`, {
+          method,
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      const sourceUrl = `https://example.com/${prefix}`;
+      try {
+        const saves = await Promise.all([
+          write("/places", { restaurantId: restaurantIds[0], note: "Try the banana cake" }),
+          write("/places", { restaurantId: restaurantIds[0] }),
+        ]);
+        assert.ok(saves.every(response => response.ok));
+        const [first, second] = await Promise.all(saves.map(response => response.json()));
+        assert.equal(first.id, second.id);
+        assert.ok((await write("/places", { sourceUrl })).ok);
+        assert.equal((await write("/places", { sourceUrl: "javascript:alert(1)" })).status, 400);
+        assert.equal((await write("/places", { restaurantId: `${prefix}-missing` })).status, 404);
+        const playlistResponse = await write("/playlists", { name: prefix });
+        assert.equal(playlistResponse.status, 200);
+        const playlist = await playlistResponse.json();
+        const entryPath = `/playlists/${playlist.id}/places/${first.id}`;
+        const entries = await Promise.all([
+          write(entryPath, { note: "Bring Arjun here" }, "PUT"),
+          write(entryPath, { note: "Bring Arjun here" }, "PUT"),
+        ]);
+        assert.ok(entries.every(response => response.status === 204));
+        const read = await fetch(`${baseUrl}/library`);
+        assert.equal(read.status, 200);
+        const library = await read.json();
+        assert.equal(library.places.find((place: { id: string }) => place.id === first.id).note, "Try the banana cake");
+        assert.deepEqual(library.playlists.find((item: { id: string }) => item.id === playlist.id).entries, [
+          { playlistId: playlist.id, savedPlaceId: first.id, note: "Bring Arjun here" },
+        ]);
+      } finally {
+        await db.playlist.deleteMany({ where: { name: prefix } });
+        await db.savedPlace.deleteMany({ where: { OR: [{ restaurantId: restaurantIds[0] }, { sourceUrl }] } });
+      }
+    });
+
     await t.test("deleting an outlet removes its assignments, not the shared cuisines", async () => {
       await db.restaurant.delete({ where: { id: restaurantIds[0] } });
       assert.equal(await db.restaurantCuisine.count({ where: { restaurantId: restaurantIds[0] } }), 0);
