@@ -47,6 +47,7 @@ export default async function HomePage({ searchParams }: {
           Savora<span className="text-accent" aria-hidden="true">.</span>
         </Link>
         <nav className="flex items-center gap-3" aria-label="Main">
+          <Link href="/recommend" className="font-bold text-accent">Recommend</Link>
           <Link href="/places/new" className="font-bold text-accent">Add a place</Link>
           <Link href="/saved" className="font-bold text-accent">Saved</Link>
           <span className="border border-ink bg-soft px-2.5 py-1.5 text-sm font-bold">{query.get("city") ?? "Bengaluru"}</span>

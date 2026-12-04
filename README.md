@@ -185,3 +185,45 @@ The additive migration adds an optional catalog website and a provenance table k
 Geoapify primarily uses OpenStreetMap. Coverage, cuisine, website, and address detail vary by outlet in India. The free plan includes 3,000 credits per day. A capped Places search costs one credit, plus a geocode call for an uncached city or neighbourhood. Nearby searches use one Places call. Savora uses an in-memory cache for resolved search areas and keeps reviewed import previews for 15 minutes. A server restart clears previews. There is no background refresh or autocomplete. Requests time out, and rate limits and missing credentials surface in the form. Manual entry is available with or without the key. Duplicate checks use provider IDs, the local outlet identity, and a near-identical pin check for the same name and city. Different spellings and inconsistent mapping can still require manual verification.
 
 [Geoapify documents storage and attribution for Places results](https://www.geoapify.com/places-api/). Savora displays Geoapify and OpenStreetMap attribution. If distributing a derived places database, review the [OpenStreetMap ODbL terms](https://www.openstreetmap.org/copyright) first. Google Places has broader storage and map-display restrictions. Public Overpass is keyless, but is a shared service intended for modest OSM queries. The API tests mock Geoapify and do not use real credits.
+
+## Reactions, visits, and quick feedback
+
+Discover, restaurant details, and Saved show **Like** and **Dislike**. Select an active reaction again to clear it. A reaction belongs to the local personal record and does not bookmark the outlet or create a visit. In Saved, use **Liked**, **Disliked**, **Visited**, or **Want to visit** to browse matching entries, including visits and reactions for unbookmarked restaurants.
+
+**Mark visited** records the first confirmation and opens optional quick feedback. Open the outlet or its library entry to log another visit, edit feedback, or remove an accidental visit. Removing the last active visit restores **Want to visit** for a bookmarked restaurant and clears visit status for an unbookmarked restaurant. Existing visited statuses were migrated with an undated visit because their confirmation times were unknown. Unsaving retains active visits and feedback. The existing 1–5 personal rating remains an overall rating, independent of any visit's experience or return intent.
+
+| Endpoint | Contract |
+|---|---|
+| `PUT /library/restaurants/:id/reaction` | `{ reaction: "LIKE" \| "DISLIKE" \| null }` returns 204. |
+| `POST /library/restaurants/:id/visits` | `{ requestId, repeat? }` returns a visit. Use a UUID per explicit confirmation and reuse it on retry. The default first confirmation returns an existing active visit if one exists. |
+| `PATCH /library/restaurants/:id/visits/:visitId` | Accepts any of `experience`, `revisit`, `standouts`, and short `feedback`. Omitted fields are preserved. |
+| `DELETE /library/restaurants/:id/visits/:visitId` | Removes the visit from active history and updates the existing status, returning 204. The request ID remains reserved so a late replay cannot recreate it. |
+
+Apply the additive visit migration with `npm run db:deploy`. `saved_places` keeps the bookmark flag, visit summary, reaction, notes and rating. The `visits` table holds confirmation times and structured feedback. Visit writes lock the personal row so initial confirmations and corrections stay consistent. Future consumers should exclude corrected rows with `voided_at IS NOT NULL`.
+
+To check manually, like an unsaved restaurant in Discover and find it under **Saved → Liked**. Mark it visited, leave one optional answer, and refresh. Log a repeat visit from the detail page and remove it from the history. Confirm the first visit remains and the bookmark and rating still have their previous values.
+
+## Personalized recommendations
+
+Open [Recommend](http://127.0.0.1:3001/recommend) and choose **Recommend something for me**. Craving, cuisine, occasion, budget, location, distance, and mode are optional. A distance limit requires an explicitly selected browser location. Local recommendations work without Geoapify. Selecting **Include Geoapify** can supplement a short local list when an area or location is available. Geoapify results stay previews until imported. Coordinates are shared with Geoapify only for an opted-in nearby lookup.
+
+`POST /recommendations` takes an optional JSON body with `craving`, `cuisine`, `occasion`, `budget` (INR per person), `city`, `locality`, `nearby: { latitude, longitude }`, `maxDistanceKm`, `mode: "mix" | "explore" | "revisit"`, `includeExternal`, and an `exclude` list of recommendation keys. It returns `{ recommendations, warnings }`. Each item has a catalog-shaped restaurant, optional external preview and distance, reasons, and a component breakdown for debugging. The UI does not show scores as probabilities. Empty results return HTTP 200, and a provider failure retains local results with a warning.
+
+The service reads the catalog and local signals in parallel. It reuses the catalog and Geoapify adapters, while `ranking.ts` contains pure filtering, scoring and diversity logic. Cuisine, city, neighbourhood, distance and visit mode are eligibility constraints. An explicit dislike excludes an outlet. **Explore** requires no recorded visit. **Revisit** requires a visit and positive evidence, and respects the most recent explicit refusal to return. Unlocated candidates cannot satisfy a maximum distance. The catalogue currently has no reliable budget fields or structured ambience tags. Budget is disclosed as unverified, and occasion only boosts an explicit description match.
+
+Default weights are in `server/modules/recommendations/ranking.ts`. The engine sums the normalized component scores multiplied by these weights:
+
+| Component | Weight | Rationale |
+|---|---:|---|
+| Current craving | 4 | Gives the current request priority. Matches catalog text or known favourite dishes. |
+| Personal experience | 3 | Lets explicit feedback dominate passive interest. |
+| Description matches the occasion | 2 | Boosts available evidence without inferring ambience. |
+| Cuisine affinity | 2 | Transfers positive and negative preferences across outlets. |
+| Distance | 1.5 | Decays as `1 / (1 + kilometres)` when coordinates are available. |
+| Category affinity | 1 | Gives a smaller weight to similar restaurant types. |
+| Saved or playlist interest | 0.75 | Caps both behaviours together. |
+| No confirmed visit | 0.5 | A small novelty preference. |
+
+A like or dislike takes precedence over an outlet’s other history. Otherwise each visit contributes at most one value, preferring the return decision over the experience answer. Those values are averaged, with the overall rating used when visit feedback is absent. Repeat visits add only a small capped boost to existing positive evidence. Cuisine and category affinities shrink sparse evidence toward zero. During selection, repeated chain names and cuisines receive diversity penalties of 1.5 and 0.35 respectively. Ties use stable candidate keys. Dismissals and requests for other suggestions only affect the current page session.
+
+No database migration is needed. Run `npm run test:api` for the PostgreSQL integration tests and the pure ranking tests.

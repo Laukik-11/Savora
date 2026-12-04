@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { randomUUID } from "node:crypto";
 import { app } from "./app";
 import { db } from "./db";
+import { recommend } from "./modules/recommendations/recommendation.service";
 import express from "express";
 import { handleApiError } from "./middleware/api-error";
 import { geoapify } from "./modules/external-places/geoapify";
@@ -428,6 +429,55 @@ test("external search, import and enrichment with mocked Geoapify responses", as
     await db.playlist.deleteMany({ where: { name: marker } });
     await db.savedPlace.deleteMany({ where: { restaurant: { city: marker } } });
     await db.restaurant.deleteMany({ where: { city: marker } });
+    await db.$disconnect();
+  }
+});
+
+test("recommendations use current preferences and tolerate provider failures", async () => {
+  const prefix = `recommend-${randomUUID()}`;
+  const fixture = await db.restaurant.create({ data: {
+    name: prefix, city: prefix, locality: "Test locality", address: "Test address", type: "Café", description: "Test café",
+  } });
+  const http = app.listen(0, "127.0.0.1");
+  await once(http, "listening");
+  const address = http.address();
+  assert.ok(address && typeof address !== "string");
+  async function post(body: unknown) {
+    return fetch(`http://127.0.0.1:${address && typeof address !== "string" ? address.port : 0}/recommendations`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+  }
+  try {
+    const cold = await post({ city: prefix, budget: 500, occasion: "Quiet" });
+    assert.equal(cold.status, 200);
+    const result = await cold.json();
+    assert.equal(result.recommendations[0].restaurant.id, fixture.id);
+    assert.match(result.warnings.join(" "), /Budget.*unverified.*Occasion/u);
+    assert.equal((await post({ city: prefix, maxDistanceKm: 3 })).status, 400);
+    await db.savedPlace.create({ data: { restaurantId: fixture.id, reaction: "DISLIKE", isSaved: false, visitStatus: null } });
+    assert.deepEqual((await (await post({ city: prefix })).json()).recommendations, []);
+    await db.savedPlace.update({ where: { restaurantId: fixture.id }, data: { reaction: "LIKE" } });
+    assert.ok((await (await post({ city: prefix })).json()).recommendations[0].reasons.includes("You liked this restaurant"));
+
+    const local = result.recommendations[0];
+    const dependencies = { catalog: async () => [local], signals: async () => [] };
+    const fallback = await recommend({ city: prefix, includeExternal: true }, {
+      ...dependencies, external: async () => { throw new Error("upstream"); },
+    });
+    assert.equal(fallback.recommendations.length, 1);
+    assert.match(fallback.warnings.join(" "), /External search is unavailable/u);
+    const deduplicated = await recommend({ city: prefix, includeExternal: true }, {
+      ...dependencies, external: async () => [{
+        provider: "geoapify", providerPlaceId: "external-id", existingRestaurantId: fixture.id,
+        city: prefix, locality: "Test locality", address: "Test address", name: prefix,
+        type: "Café", description: "", cuisines: [], latitude: null, longitude: null,
+      }],
+    });
+    assert.equal(deduplicated.recommendations.length, 1);
+  } finally {
+    await new Promise<void>((resolve, reject) => http.close(error => error ? reject(error) : resolve()));
+    await db.savedPlace.deleteMany({ where: { restaurantId: fixture.id } });
+    await db.restaurant.delete({ where: { id: fixture.id } });
     await db.$disconnect();
   }
 });

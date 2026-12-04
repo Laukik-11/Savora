@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "dev:api": "tsx watch server/index.ts",
     "start:api": "tsx server/index.ts",
-    "test:api": "tsx --test server/app.test.ts",
+    "test:api": "tsx --test server/app.test.ts server/modules/recommendations/ranking.test.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",

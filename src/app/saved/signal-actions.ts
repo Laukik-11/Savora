@@ -20,6 +20,7 @@ async function update(restaurantId: string, path: string, method: string, body?:
     const visit = response.status === 204 ? undefined : await response.json();
     revalidatePath("/");
     revalidatePath("/saved");
+    revalidatePath("/recommend");
     revalidatePath(`/places/${restaurantId}`);
     return { error: "", visit };
   } catch {

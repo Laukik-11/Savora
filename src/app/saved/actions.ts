@@ -18,6 +18,7 @@ async function writeLibrary(path: string, body: Record<string, unknown> | undefi
     return { error: "Saved places are temporarily unavailable. Try again shortly." };
   }
   revalidatePath("/saved");
+  revalidatePath("/recommend");
   revalidatePath("/");
   revalidatePath("/places/[id]", "page");
   return { error: "", saved: true };
