@@ -5,17 +5,22 @@ import { correctVisit, logVisit, saveVisitFeedback, setReaction } from "@/app/sa
 import { LibraryForm } from "@/components/library-form";
 import { experiences, reactions, revisitIntents, standouts, type PersonalSignals, type Visit } from "@shared/visit";
 import { experienceLabels, revisitLabels, standoutLabels } from "@/lib/visit-labels";
+import { ThumbsDown, ThumbsUp } from "lucide-react";
+import { FoodArt } from "@/components/food-art";
 
 const labels = {
   ...experienceLabels, ...revisitLabels, ...standoutLabels, LIKE: "Like", DISLIKE: "Dislike",
 };
-const button = "min-h-9 border border-outline px-2.5 py-1 text-sm aria-pressed:border-accent aria-pressed:bg-soft disabled:opacity-60";
-const chip = "cursor-pointer border border-outline px-2.5 py-1 text-sm has-checked:border-accent has-checked:bg-soft has-focus-visible:outline";
+const button = "button";
+const chip = "chip-link cursor-pointer has-checked:border-ink has-checked:bg-highlight has-focus-visible:outline";
 
 function Feedback({ restaurantId, visit, onClose }: { restaurantId: string; visit: Visit; onClose: () => void }) {
   return (
-    <div className="grid gap-2 border border-outline bg-surface p-3">
-      <h4 className="font-bold">Quick feedback <span className="font-normal text-muted">(optional)</span></h4>
+    <div className="panel grid gap-3 p-4">
+      <div className="flex items-center justify-between gap-2 rounded-xl bg-soft px-3">
+        <h4 className="font-bold">Quick feedback <span className="font-normal text-muted">(optional)</span></h4>
+        <FoodArt art="visit" className="w-19" />
+      </div>
       <LibraryForm action={saveVisitFeedback.bind(null, restaurantId, visit.id)} label="Save feedback">
         <fieldset className="grid gap-1">
           <legend className="text-sm font-semibold">How was it?</legend>
@@ -46,7 +51,7 @@ function Feedback({ restaurantId, visit, onClose }: { restaurantId: string; visi
         <details open={Boolean(visit.feedback) || undefined}>
           <summary className="cursor-pointer text-sm font-semibold">Add a short note</summary>
           <textarea aria-label="Visit feedback" name="feedback" maxLength={240}
-            className="mt-1 w-full border border-outline p-2 text-sm" defaultValue={visit.feedback ?? ""} />
+            className="field mt-1" defaultValue={visit.feedback ?? ""} />
         </details>
       </LibraryForm>
       <button type="button" onClick={onClose} className="w-fit text-sm font-bold text-accent">Done or skip</button>
@@ -127,7 +132,9 @@ export function VisitSignals({ restaurantId, signals, history = false, feedbackI
     <div className="grid gap-2">
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Restaurant preference">
         {reactions.map(value => <button className={button} key={value} type="button" disabled={pending}
-          aria-pressed={reaction === value} onClick={() => react(reaction === value ? null : value)}>{labels[value]}</button>)}
+          aria-pressed={reaction === value} onClick={() => react(reaction === value ? null : value)}>
+          {value === "LIKE" ? <ThumbsUp size={16} aria-hidden="true" /> : <ThumbsDown size={16} aria-hidden="true" />}{labels[value]}
+        </button>)}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm">{visited ? `Visited · ${visits.length} ${visits.length === 1 ? "visit" : "visits"}` : history ? "Have you visited this place?" : ""}</span>

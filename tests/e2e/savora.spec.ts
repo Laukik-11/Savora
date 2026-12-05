@@ -44,12 +44,14 @@ test("add a place, find its pin, save a source and record a visit", async ({ pag
   await page.goto("/saved?filter=visited");
   await expect(page.getByRole("link", { name: "Browser Library Bistro" })).toBeVisible();
   await page.goto(detail);
-  await page.getByText("Visit history", { exact: true }).click();
-  await expect(page.getByText(/Loved it/u)).toBeVisible();
+  const history = page.getByText("Visit history", { exact: true });
+  await history.click();
+  await expect(history.locator("..").getByText(/Loved it/u)).toBeVisible();
   await page.goto("/");
   await page.getByRole("searchbox").fill("Browser Library Bistro");
+  await page.getByRole("button", { name: "Find places" }).click();
   await expect(page.getByRole("link", { name: "Browser Library Bistro" })).toBeVisible();
-  await expect(page).toHaveURL(/search=Browser\+Library\+Bistro/u);
+  await expect(page).toHaveURL(/\/search\?search=Browser\+Library\+Bistro/u);
   await page.getByRole("button", { name: "Map", exact: true }).click();
   await expect(page.getByTitle("Browser Library Bistro, New Nashik")).toBeVisible();
 });

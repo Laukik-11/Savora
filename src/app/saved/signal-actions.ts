@@ -21,6 +21,8 @@ async function update(restaurantId: string, path: string, method: string, body?:
     revalidatePath("/");
     revalidatePath("/saved");
     revalidatePath("/recommend");
+    revalidatePath("/search");
+    revalidatePath("/explore");
     revalidatePath(`/places/${restaurantId}`);
     return { error: "", visit };
   } catch {

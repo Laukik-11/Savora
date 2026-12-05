@@ -1,18 +1,14 @@
 "use client";
 
+import { EmptyState } from "@/components/page-intro";
+
 export default function ErrorPage({ retry }: { retry: () => void }) {
   return (
-    <main className="mx-auto w-[calc(100%-2rem)] max-w-260 sm:w-[calc(100%-3rem)]">
-      <section className="mt-3 mr-1 border-2 border-ink bg-highlight p-[clamp(20px,5vw,48px)] shadow-panel">
-        <h1 className="text-display">Something went wrong.</h1>
+    <main className="page-width interior">
+      <EmptyState title="Something went wrong" heading="h1">
         <p>We couldn’t display this page. Please try again.</p>
-        <button
-          className="mt-5 min-h-11 cursor-pointer border border-ink bg-accent px-3 py-2 font-bold text-surface"
-          onClick={() => retry()}
-        >
-          Try again
-        </button>
-      </section>
+        <button type="button" className="button button-primary" onClick={retry}>Try again</button>
+      </EmptyState>
     </main>
   );
 }

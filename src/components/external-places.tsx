@@ -9,8 +9,8 @@ import { GeoapifyCredit } from "@/components/geoapify-credit";
 import { PlaceMap } from "@/components/place-map";
 import { RestaurantEditor } from "@/components/restaurant-editor";
 
-const field = "w-full border border-outline bg-surface px-3 py-2";
-const button = "w-fit border border-ink bg-accent px-3 py-2 font-bold text-surface disabled:opacity-60";
+const field = "field mt-1";
+const button = "button button-primary w-fit";
 
 export function ExternalPlaces({ defaultName, city = "Bengaluru", locality, restaurantId, playlists = [] }: {
   defaultName?: string;
@@ -95,7 +95,7 @@ export function ExternalPlaces({ defaultName, city = "Bengaluru", locality, rest
           {map && <PlaceMap places={pins} />}
           <ul className="grid gap-2">
             {results.map(place => (
-              <li key={place.providerPlaceId} className="grid gap-1 border border-outline p-3">
+              <li key={place.providerPlaceId} className="panel grid gap-1 p-3">
                 <strong>{place.name}</strong>
                 <p className="text-sm">{place.type} · {place.address || [place.locality, place.city].filter(Boolean).join(", ")}</p>
                 {place.cuisines.length > 0 && <p className="text-sm">{place.cuisines.join(", ")}</p>}
@@ -112,7 +112,7 @@ export function ExternalPlaces({ defaultName, city = "Bengaluru", locality, rest
           </ul>
         </>
       )}
-      {chosen && <section className="grid gap-3 border border-outline bg-surface p-4" key={chosen.providerPlaceId}>
+      {chosen && <section className="panel grid gap-3 p-4" key={chosen.providerPlaceId}>
         <h2 className="text-xl font-bold">{restaurantId ? `Use available details from ${chosen.name}?` : `Review ${chosen.name}`}</h2>
         {restaurantId ? (
           <LibraryForm action={enrichFromExternal} label="Fill missing information">

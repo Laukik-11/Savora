@@ -51,6 +51,8 @@ export async function writeRestaurant(_previous: unknown, form: FormData) {
   revalidatePath("/");
   revalidatePath("/saved");
   revalidatePath("/recommend");
+  revalidatePath("/explore");
+  revalidatePath("/search");
   revalidatePath(`/places/${savedId}`);
   redirect(`/places/${encodeURIComponent(savedId)}${planId && providerPlaceId ? "?planned=1" : ""}`);
 }
@@ -90,6 +92,8 @@ export async function enrichFromExternal(_previous: unknown, form: FormData) {
   }
   revalidatePath("/");
   revalidatePath("/saved");
+  revalidatePath("/explore");
+  revalidatePath("/search");
   revalidatePath(`/places/${id}`);
   redirect(`/places/${id}`);
 }

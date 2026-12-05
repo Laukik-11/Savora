@@ -1,8 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition, type FormEvent } from "react";
-import { manageLibrary } from "@/app/saved/actions";
-import { LibraryForm } from "@/components/library-form";
+import { MapPin, Sparkles } from "lucide-react";
 import { getRecommendations } from "@/app/recommend/actions";
 import { RestaurantCard } from "@/components/restaurant-card";
 import { RestaurantEditor } from "@/components/restaurant-editor";
@@ -11,30 +10,36 @@ import { decisionButton, RecommendationComparison, SelectedRecommendation } from
 import type { SavedPlace } from "@shared/library";
 import type { RecommendationQuery, RecommendationResult } from "@shared/recommendation";
 import { pickRecommendation } from "@shared/selection";
+import { EmptyState, LoadingCards } from "@/components/page-intro";
+import { FoodArt, categoryArt } from "@/components/food-art";
 
-const field = "w-full border border-outline bg-surface px-3 py-2";
-const primary = "w-fit border border-ink bg-accent px-3 py-2 font-bold text-surface disabled:opacity-60";
+const field = "field mt-1";
+const primary = "button button-primary w-fit";
 
-export function RecommendationPicker({ cuisines, places, playlists }: {
+export function RecommendationPicker({ cuisines, places, playlists, initial, initialQuery, initialPick, nearbyEntry }: {
   cuisines: string[];
   places: SavedPlace[];
   playlists: { id: string; name: string }[];
+  initial?: { result?: RecommendationResult; error: string };
+  initialQuery: RecommendationQuery;
+  initialPick?: string;
+  nearbyEntry: boolean;
 }) {
   const [nearby, setNearby] = useState<RecommendationQuery["nearby"]>();
   const [locationMessage, setLocationMessage] = useState("");
   const [pending, transition] = useTransition();
-  const [result, setResult] = useState<RecommendationResult>();
-  const [error, setError] = useState("");
+  const [result, setResult] = useState(initial?.result);
+  const [error, setError] = useState(initial?.error ?? "");
   const [hidden, setHidden] = useState<string[]>([]);
   const [comparison, setComparison] = useState<string[]>([]);
-  const [selected, setSelected] = useState<string>();
+  const [selected, setSelected] = useState(initialPick);
   const [decisionMessage, setDecisionMessage] = useState("");
-  const [refinement, setRefinement] = useState("");
+  const [refinement, setRefinement] = useState(initialQuery.avoidCuisine ? `A different cuisine from ${initialQuery.avoidCuisine}` : "");
   const form = useRef<HTMLFormElement>(null);
   const busy = useRef(false);
   const locating = useRef(false);
-  const used = useRef(new Set<string>());
-  const [lastQuery, setLastQuery] = useState<RecommendationQuery>();
+  const used = useRef(new Set(initialPick ? [initialPick] : []));
+  const [lastQuery, setLastQuery] = useState(initial?.result ? initialQuery : undefined);
   const saved = new Map(places.flatMap(place => place.restaurantId ? [[place.restaurantId, place] as const] : []));
   const visible = result?.recommendations.filter(item => !hidden.includes(item.key) &&
     (item.external || saved.get(item.restaurant.id)?.reaction !== "DISLIKE")) ?? [];
@@ -82,7 +87,7 @@ export function RecommendationPicker({ cuisines, places, playlists }: {
       cuisine: text("cuisine"), craving: text("craving"), occasion: text("occasion"),
       city: text("city"), locality: text("locality"), budget: number("budget"),
       nearby, maxDistanceKm: nearby ? number("maxDistanceKm") : undefined,
-      mode: mode === "explore" || mode === "revisit" ? mode : "mix",
+      mode: mode === "explore" || mode === "revisit" || mode === "favourites" ? mode : "mix",
       includeExternal: values.has("includeExternal"),
     };
   }
@@ -150,27 +155,29 @@ export function RecommendationPicker({ cuisines, places, playlists }: {
 
   return (
     <>
-      <form ref={form} onSubmit={submit} className="grid gap-4 border-2 border-ink bg-highlight p-5 shadow-panel">
+      <form ref={form} onSubmit={submit} className="panel grid gap-4 p-4 sm:p-5">
         <fieldset disabled={pending} className="grid min-w-0 gap-3">
-          <details>
-            <summary className="cursor-pointer font-bold">What are you in the mood for? (optional)</summary>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <button type="submit" className={primary}><Sparkles size={18} aria-hidden="true" />{pending ? "Finding places…" : "Recommend something for me"}</button>
+          <details className="rounded-xl border border-outline px-3 py-1.5 sm:px-4" open={nearbyEntry || undefined}>
+            <summary className="min-h-11 content-center text-sm font-bold">What are you in the mood for? (optional)</summary>
+            <div className="mt-2 grid gap-3 text-sm font-semibold sm:grid-cols-2 lg:grid-cols-4">
               <label>Craving<input className={field} name="craving" placeholder="Biryani, pastry, coffee" maxLength={120} /></label>
-              <label>Cuisine<select className={field} name="cuisine">
+              <label>Cuisine<select className={field} name="cuisine" defaultValue={initialQuery.cuisine ?? ""}>
                 <option value="">Any cuisine</option>
                 {cuisines.map(cuisine => <option key={cuisine}>{cuisine}</option>)}
               </select></label>
               <label>Occasion<input className={field} name="occasion" placeholder="Outdoor seating, date night…" maxLength={120} /></label>
               <label>Budget per person (₹)<input className={field} name="budget" type="number" min={1} max={100000} placeholder="Prices may be unavailable" /></label>
-              <label>City<input className={field} name="city" placeholder="Bengaluru" maxLength={120} /></label>
-              <label>Neighbourhood<input className={field} name="locality" placeholder="Indiranagar" maxLength={120} /></label>
-              <label>Suggest<select className={field} name="mode" defaultValue="mix">
+              <label>City<input className={field} name="city" defaultValue={initialQuery.city} placeholder="Bengaluru" maxLength={120} /></label>
+              <label>Neighbourhood<input className={field} name="locality" defaultValue={initialQuery.locality} placeholder="Indiranagar" maxLength={120} /></label>
+              <label>Suggest<select className={field} name="mode" defaultValue={initialQuery.mode ?? "mix"}>
                 <option value="mix">A mix of new and familiar</option>
                 <option value="explore">Places I haven’t visited</option>
                 <option value="revisit">Places I’d revisit</option>
+                <option value="favourites">My favourites</option>
               </select></label>
               <label>Maximum distance (km)<input className={field} name="maxDistanceKm" type="number" min={0.1}
-                max={100} step={0.1} placeholder={nearby ? "No limit" : "Use your location first"} disabled={!nearby} /></label>
+                max={100} step={0.1} defaultValue={nearbyEntry ? 3 : undefined} placeholder={nearby ? "No limit" : "Use your location first"} disabled={!nearby} /></label>
             </div>
             <div className="mt-3 flex flex-wrap gap-3">
               {nearby ? <button type="button" className="font-bold text-accent" onClick={() => {
@@ -178,18 +185,19 @@ export function RecommendationPicker({ cuisines, places, playlists }: {
                 setLocationMessage("");
                 if (lastQuery?.nearby) clearResults();
               }}>Clear location</button> : (
-                <button type="button" className="font-bold text-accent" onClick={locate}>Use my location</button>
+                <button type="button" className="button" onClick={locate}><MapPin size={17} aria-hidden="true" /> Use my location</button>
               )}
               <label className="text-sm"><input type="checkbox" name="includeExternal" /> Include Geoapify when an area or location is set</label>
             </div>
-            {locationMessage && <p role="status" className="mt-2 text-sm">{locationMessage}</p>}
+            {locationMessage && <p role="status" className="mt-2 mb-2 text-sm">{locationMessage}</p>}
+            {nearbyEntry && nearby && <button type="submit" className="button button-primary mb-2">Find nearby places</button>}
           </details>
-          <button type="submit" className={primary}>{pending ? "Finding places…" : "Recommend something for me"}</button>
         </fieldset>
       </form>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      {pending && !result && <LoadingCards label="Finding recommendations…" />}
       {result && (
-        <section aria-label="Your recommendations" className="grid gap-3">
+        <section aria-label="Your recommendations" aria-busy={pending} className="appear grid gap-3">
           {refinement && <p role="status" className="text-sm font-bold">{refinement}</p>}
           {result.warnings.map(warning => <p className="text-sm text-muted" key={warning}>{warning}</p>)}
           <div className="flex flex-wrap gap-2" role="group" aria-label="Decision mode">
@@ -206,35 +214,36 @@ export function RecommendationPicker({ cuisines, places, playlists }: {
           {decisionMessage && <p role="status" className="text-sm">{decisionMessage}</p>}
           {pick && <SelectedRecommendation key={pick.key} item={pick} playlists={playlists} disabled={pending} next={() => choose()} />}
           {compared.length > 0 && <RecommendationComparison items={compared} saved={saved} />}
-          {!visible.length && <p className="border border-outline bg-surface p-4">No more matches. Try changing your filters or showing dismissed places again.</p>}
-          <div className="grid gap-4 sm:grid-cols-2">
+          {!visible.length && <EmptyState title="No more matches"><p>Try changing your filters or showing dismissed places again.</p></EmptyState>}
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {visible.map(item => {
               const place = item.external ? undefined : saved.get(item.restaurant.id);
               return (
-                <div key={item.key} className="grid content-start gap-2 border border-outline bg-surface p-3">
-                  <ul className="grid gap-1 text-sm" aria-label="Why this place">
-                    {item.reasons.map(reason => <li key={reason}>{reason}</li>)}
-                    {item.distanceKm !== undefined && <li>{item.distanceKm.toFixed(1)} km straight-line distance</li>}
-                  </ul>
+                <div key={item.key} className="grid min-w-0 content-start gap-2">
                   {item.external ? (
-                    <>
-                      <h2 className="text-xl font-bold">{item.restaurant.name}</h2>
+                    <article className="panel grid content-start gap-2 p-4">
+                      <div className="grid h-26 justify-center rounded-xl bg-subtle"><FoodArt art={categoryArt(item.restaurant.type, item.restaurant.cuisines)} className="h-26 w-34" /></div>
+                      <h2 className="text-xl leading-tight font-bold tracking-tight wrap-anywhere">{item.restaurant.name}</h2>
                       <p className="text-sm">{item.restaurant.location.address || item.restaurant.location.locality}</p>
+                      <ul className="grid gap-1 rounded-xl bg-subtle p-2.5 text-sm" aria-label="Why this place">
+                        {item.reasons.map(reason => <li key={reason}>{reason}</li>)}
+                        {item.distanceKm !== undefined && <li>{item.distanceKm.toFixed(1)} km straight-line distance</li>}
+                      </ul>
                       <GeoapifyCredit />
                       <details>
                         <summary className="cursor-pointer font-bold text-accent">Review and import</summary>
                         <RestaurantEditor external={item.external} playlists={playlists} />
                       </details>
-                    </>
-                  ) : <RestaurantCard restaurant={item.restaurant} signals={place} savedNote={place?.isSaved ? place.note : undefined} />}
-                  {place?.isSaved && <UnsaveRecommendation id={place.id} />}
-                  <div className="flex flex-wrap gap-3">
+                    </article>
+                  ) : <RestaurantCard restaurant={item.restaurant} signals={place} placeId={place?.id} savedNote={place?.isSaved ? place.note : undefined}
+                    reasons={item.reasons} distanceKm={item.distanceKm} />}
+                  <div className="flex flex-wrap gap-2 px-1">
                     <button type="button" className={decisionButton} aria-pressed={comparison.includes(item.key)}
                       disabled={pending || (compared.length >= 3 && !comparison.includes(item.key))}
                       onClick={() => setComparison(previous => previous.includes(item.key) ? previous.filter(key => key !== item.key) : [...previous.filter(key => visible.some(entry => entry.key === key)), item.key])}>
                       Compare <span className="sr-only">{item.restaurant.name}</span>
                     </button>
-                    <button type="button" disabled={pending} className="w-fit text-sm text-muted underline" onClick={() => dismiss(item.key)}>Dismiss suggestion</button>
+                    <button type="button" disabled={pending} className="min-h-11 px-2 text-sm text-muted underline-offset-4 hover:underline" onClick={() => dismiss(item.key)}>Dismiss suggestion</button>
                   </div>
                 </div>
               );
@@ -250,11 +259,4 @@ export function RecommendationPicker({ cuisines, places, playlists }: {
       )}
     </>
   );
-}
-
-function UnsaveRecommendation({ id }: { id: string }) {
-  return <LibraryForm action={manageLibrary} label="Unsave place">
-    <input type="hidden" name="id" value={id} />
-    <input type="hidden" name="operation" value="archive-place" />
-  </LibraryForm>;
 }

@@ -1,10 +1,10 @@
 import Link from "next/link";
+import { EmptyState } from "@/components/page-intro";
 
 export default function NotFound() {
   return (
-    <main className="mx-auto grid w-[calc(100%-2rem)] max-w-180 gap-4 py-8">
-      <h1 className="text-display">Place not found</h1>
-      <Link href="/" className="w-fit font-bold text-accent">← Discover</Link>
+    <main className="form-width interior">
+      <EmptyState title="Place not found" heading="h1"><Link href="/explore" className="button button-primary">Explore places</Link></EmptyState>
     </main>
   );
 }

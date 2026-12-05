@@ -51,6 +51,7 @@ For the built frontend, use `npm run build` and `npm start`. Express still needs
 ```sh
 npm run lint
 npm run typecheck
+npm run test:frontend
 npm run test:api
 npm run build
 ```
@@ -66,6 +67,27 @@ npm run db:studio
 ```
 
 `db:generate` creates the TypeScript client. `db:migrate` generates development migrations for schema changes. `db:deploy` applies checked-in pending migrations. `db:studio` opens a database editor for inspection; remember that edits there change persisted data.
+
+## Savora’s interface
+
+| Route | What you can do |
+|---|---|
+| `/` | Start with the conversational search box, get a recommendation, browse cravings and revisit your library. |
+| `/search` | Review matches, edit the search, apply filters and switch between list and map. |
+| `/explore` | Browse the whole catalogue and filter by city, neighbourhood or cuisine. |
+| `/recommend` | Get personalized recommendations and use the existing Decision Mode. |
+| `/saved` | Manage your bookmarks, experience history, discovery links and collections. |
+| `/places/new` | Check for an existing outlet, review a Geoapify import or add a restaurant manually. |
+| `/places/[id]` | Open restaurant details, add a visit or source, and manage notes and collection membership. |
+| `/places/[id]/edit` | Edit or enrich a restaurant’s objective information. |
+
+Old Discover URLs with search or filter parameters forward to Search or Explore. Search interprets supported shortcuts such as “Somewhere new” and “Show restaurants I liked”. A query such as “pizza near Indiranagar” uses the location when the catalogue can resolve it to one area. Other text goes through the existing catalogue and saved-note search. Nearby suggestions ask for location after an explicit click. Opening the homepage requests recommendations from the local catalogue only.
+
+`src/app/globals.css` defines the palette and shared controls. The app shell uses Space Grotesk, outline Lucide icons and the Savora wordmark. `src/components/food-art.tsx` holds the original decorative SVG scenes, and `src/components/search-box.tsx` keeps search presentation separate from query interpretation in `src/lib/search-intent.ts`. Restaurant cards use category artwork. The generated burger cutout in `public/food-artwork/burger.webp` appears only in the generic Burgers category.
+
+The burger cutout was created with the built-in image generator and optimized as WebP. The generation prompt was “Use case: photorealistic-natural. Asset: a transparent food cutout for the Burgers category in Savora. Photograph one real-looking double cheeseburger with a toasted sesame bun, crinkled lettuce, pickles, melted cheddar and neatly stacked patties, isolated on true transparent alpha. Commercial food editorial shot, straight-on three-quarter angle with natural texture and warm side light, compact centered silhouette with a little breathing room around the entire burger, no plate, props, text, branding, solid backdrop or drop shadow. Square composition, crisp clean cut edges.”
+
+After building, set `SAVORA_SCREENSHOT_DIR` when running `npm run test:e2e` to capture desktop, tablet and mobile screenshots in that directory. The browser tests use a disposable database. They check the layout at 1440, 1280, 1024, 768, 390 and 360 px, along with keyboard navigation and reduced-motion support.
 
 ## Restaurant API
 

@@ -33,7 +33,7 @@ export function LibraryForm({ action, label, children, confirmation }: {
     }}>
       <fieldset disabled={pending} className="grid min-w-0 gap-2">
         {children}
-        <button className="w-fit cursor-pointer border border-ink bg-accent px-3 py-2 font-bold text-surface disabled:opacity-60">
+        <button className="button button-primary w-fit">
           {pending ? "Saving…" : label}
         </button>
       </fieldset>

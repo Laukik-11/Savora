@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { List, MapIcon } from "lucide-react";
 import { PlaceMap, type MapPlace } from "@/components/place-map";
 
 export function Discover({ places, count, children }: {
@@ -12,9 +13,9 @@ export function Discover({ places, count, children }: {
 
   return (
     <>
-      <div className="mb-4 flex gap-2" aria-label="Discovery view" role="group">
-        <button type="button" className="border border-outline px-3 py-2 aria-pressed:bg-soft" aria-pressed={view === "list"} onClick={() => setView("list")}>List</button>
-        <button type="button" className="border border-outline px-3 py-2 aria-pressed:bg-soft" aria-pressed={view === "map"} onClick={() => setView("map")}>Map</button>
+      <div className="flex gap-2" aria-label="Discovery view" role="group">
+        <button type="button" className="button" aria-pressed={view === "list"} onClick={() => setView("list")}><List size={17} aria-hidden="true" /> List</button>
+        <button type="button" className="button" aria-pressed={view === "map"} onClick={() => setView("map")}><MapIcon size={17} aria-hidden="true" /> Map</button>
       </div>
       {view === "map" && <div className="mb-4 grid gap-2">
         <PlaceMap places={places} />

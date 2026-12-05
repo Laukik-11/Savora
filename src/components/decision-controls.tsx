@@ -5,10 +5,11 @@ import { chooseRestaurant } from "@/app/recommend/decision-actions";
 import { GeoapifyCredit } from "@/components/geoapify-credit";
 import { RestaurantEditor } from "@/components/restaurant-editor";
 import { experienceLabels, revisitLabels, standoutLabels } from "@/lib/visit-labels";
+import { Sparkle } from "@/components/brand";
 import type { SavedPlace } from "@shared/library";
 import type { Recommendation } from "@shared/recommendation";
 
-export const decisionButton = "w-fit border border-outline bg-surface px-3 py-2 text-sm font-bold aria-pressed:border-accent aria-pressed:bg-soft disabled:opacity-60";
+export const decisionButton = "button w-fit";
 
 export function PlanButton({ restaurantId, disabled }: { restaurantId: string; disabled?: boolean }) {
   const [pending, transition] = useTransition();
@@ -51,10 +52,10 @@ export function SelectedRecommendation({ item, playlists, next, disabled }: {
   disabled: boolean;
 }) {
   const [planId, setPlanId] = useState<string>();
-  return <section aria-label="Savora’s pick" className="grid gap-3 border-2 border-ink bg-highlight p-4">
+  return <section aria-label="Savora’s pick" className="grid gap-3 rounded-bento bg-highlight p-5 sm:p-6">
     <div>
-      <p className="text-sm font-bold text-accent">Savora’s pick</p>
-      <h2 className="text-2xl font-bold">{item.restaurant.name}</h2>
+      <p className="eyebrow mb-1.5 flex items-center gap-2"><Sparkle size={17} /> Savora’s pick</p>
+      <h2 className="text-3xl font-bold tracking-tight wrap-anywhere">{item.restaurant.name}</h2>
       <p className="text-sm text-muted">{[item.restaurant.location.locality, item.restaurant.location.city].filter(Boolean).join(", ") || "Area unavailable"}</p>
     </div>
     <ul className="list-disc space-y-1 pl-5 text-sm" aria-label="Why this pick">
@@ -76,7 +77,7 @@ export function SelectedRecommendation({ item, playlists, next, disabled }: {
 }
 
 export function RecommendationComparison({ items, saved }: { items: Recommendation[]; saved: Map<string, SavedPlace> }) {
-  return <section aria-label="Restaurant comparison" className="grid gap-3 border border-outline bg-soft p-4">
+  return <section aria-label="Restaurant comparison" className="grid gap-3 rounded-bento bg-soft p-4">
     <h2 className="text-xl font-bold">Compare places</h2>
     <div className="grid gap-3 sm:grid-cols-3">
       {items.map(({ key, restaurant, distanceKm, reasons, external }) => {
@@ -84,7 +85,7 @@ export function RecommendationComparison({ items, saved }: { items: Recommendati
         const visits = place?.visits ?? [];
         const feedback = visits.find(visit => visit.experience || visit.revisit || visit.standouts.length || visit.feedback);
         const lastVisit = visits[0];
-        return <article key={key} className="grid content-start gap-2 border border-outline bg-surface p-3">
+        return <article key={key} className="panel grid min-w-0 content-start gap-2 p-3">
           <h3 className="font-bold">{restaurant.name}</h3>
           <p className="text-xs text-muted">{[restaurant.location.locality, restaurant.location.city].filter(Boolean).join(", ") || "Area unavailable"}</p>
           <dl className="grid gap-2 text-sm">

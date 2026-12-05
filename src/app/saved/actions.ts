@@ -19,6 +19,8 @@ async function writeLibrary(path: string, body: Record<string, unknown> | undefi
   }
   revalidatePath("/saved");
   revalidatePath("/recommend");
+  revalidatePath("/search");
+  revalidatePath("/explore");
   revalidatePath("/");
   revalidatePath("/places/[id]", "page");
   return { error: "", saved: true };

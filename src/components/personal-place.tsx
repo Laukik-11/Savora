@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { VisitSignals } from "@/components/visit-signals";
-import type { SavedPlace } from "@shared/library";
-import { manageLibrary } from "@/app/saved/actions";
+import type { Playlist, SavedPlace } from "@shared/library";
+import { addPlaylistPlace, manageLibrary } from "@/app/saved/actions";
 import { LibraryForm } from "@/components/library-form";
+import { experienceLabels } from "@/lib/visit-labels";
 
-const field = "w-full border border-outline bg-surface px-3 py-2";
+const field = "field mt-1";
 
 export function LibraryOperation({ id, operation, childId }: { id: string; operation: string; childId?: string }) {
   return <>
@@ -14,15 +15,13 @@ export function LibraryOperation({ id, operation, childId }: { id: string; opera
   </>;
 }
 
-export function PersonalPlace({ place, showSignals = true }: { place: SavedPlace; showSignals?: boolean }) {
-  return (
-    <div className="grid gap-4">
-      <div>
-        <p className="text-sm font-bold">{place.visitStatus === "VISITED" ? "Visited" : place.visitStatus === "WANT_TO_VISIT" ? "Want to visit" : "No visit recorded"}
-          {place.rating != null && ` · ${place.rating}/5`}{!place.isSaved && " · Unsaved"}</p>
-        {place.note && <p className="wrap-break-word">{place.note}</p>}
-        {place.dishes.length > 0 && <p className="text-sm">Favourite dishes: {place.dishes.join(", ")}</p>}
-      </div>
+export function PersonalPlace({ place, showSignals = true, compact = false, playlists = [] }: {
+  place: SavedPlace; showSignals?: boolean; compact?: boolean; playlists?: Playlist[];
+}) {
+  const membership = playlists.filter(list => list.entries.some(entry => entry.savedPlaceId === place.id));
+  const available = playlists.filter(list => !membership.includes(list));
+  const latestExperience = place.visits.find(visit => visit.experience)?.experience;
+  const management = <div className="grid gap-4">
       {showSignals && place.restaurantId && <VisitSignals restaurantId={place.restaurantId} signals={place} history />}
       <details>
         <summary className="cursor-pointer font-bold text-accent">Edit personal details</summary>
@@ -67,10 +66,37 @@ export function PersonalPlace({ place, showSignals = true }: { place: SavedPlace
           </LibraryForm>
         </details>
       </section>
+      {!compact && place.isSaved && available.length > 0 && <details>
+        <summary className="min-h-11 content-center font-bold text-accent">Add to a collection</summary>
+        <LibraryForm action={addPlaylistPlace} label="Save to playlist">
+          <input type="hidden" name="savedPlaceId" value={place.id} />
+          <label>Playlist<select className={field} name="playlistId" required defaultValue="">
+            <option value="">Choose a playlist</option>
+            {available.map(list => <option key={list.id} value={list.id}>{list.name}</option>)}
+          </select></label>
+          <label>Playlist note (optional)<input className={field} name="note" maxLength={500} /></label>
+        </LibraryForm>
+      </details>}
       {!place.restaurantId && <Link href={`/places/new?${new URLSearchParams({ savedPlaceId: place.id, name: place.name ?? "" })}`} className="font-bold text-accent">Link to a restaurant</Link>}
       <LibraryForm action={manageLibrary} label={place.isSaved ? "Unsave place" : "Restore to Saved"}>
         <LibraryOperation id={place.id} operation={place.isSaved ? "archive-place" : "restore-place"} />
       </LibraryForm>
+  </div>;
+
+  return <div className="grid gap-2.5">
+    <div className="flex flex-wrap gap-1.5">
+      <span className="chip">{place.visitStatus === "VISITED" ? "Visited" : place.visitStatus === "WANT_TO_VISIT" ? "Want to visit" : "No visit recorded"}</span>
+      {place.rating != null && <span className="chip bg-lavender">{place.rating}/5</span>}
+      {latestExperience && <span className="chip bg-soft">{experienceLabels[latestExperience]}</span>}
+      {!place.isSaved && <span className="chip">Unsaved</span>}
     </div>
-  );
+    {place.note && <p className={`wrap-break-word ${compact ? "line-clamp-2 text-sm" : ""}`}>{place.note}</p>}
+    {!compact && place.dishes.length > 0 && <p className="text-sm">Favourite dishes: {place.dishes.join(", ")}</p>}
+    {membership.length > 0 && <div className="flex flex-wrap gap-1.5" aria-label="Collections">
+      {membership.map(list => <Link key={list.id} className="chip-link wrap-anywhere" href={`/saved?collection=${encodeURIComponent(list.id)}#playlist-${list.id}`}>{list.name}</Link>)}
+    </div>}
+    {compact ? <details><summary className="min-h-11 content-center text-sm font-bold text-accent">Details and sources</summary>
+      {place.note && <p className="mb-2 wrap-break-word text-sm">{place.note}</p>}{management}
+    </details> : management}
+  </div>;
 }

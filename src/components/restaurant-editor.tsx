@@ -3,7 +3,7 @@ import type { Restaurant } from "@shared/restaurant";
 import { LibraryForm } from "@/components/library-form";
 import { writeRestaurant } from "@/app/places/actions";
 
-const field = "w-full border border-outline bg-surface px-3 py-2";
+const field = "field mt-1";
 
 export function RestaurantEditor({ restaurant, suggestedName, external, playlists = [], planId }: {
   restaurant?: Restaurant;
