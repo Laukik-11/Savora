@@ -205,11 +205,11 @@ To check manually, like an unsaved restaurant in Discover and find it under **Sa
 
 ## Personalized recommendations
 
-Open [Recommend](http://127.0.0.1:3001/recommend) and choose **Recommend something for me**. Craving, cuisine, occasion, budget, location, distance, and mode are optional. A distance limit requires an explicitly selected browser location. Local recommendations work without Geoapify. Selecting **Include Geoapify** can supplement a short local list when an area or location is available. Geoapify results stay previews until imported. Coordinates are shared with Geoapify only for an opted-in nearby lookup.
+Open [Recommend](http://127.0.0.1:3001/recommend) and choose **Recommend something for me**. Craving, cuisine, occasion, budget, location, distance, and mode are optional. A distance limit requires an explicitly selected browser location. Local recommendations work without Geoapify. **Include Geoapify** can supplement a short shortlist or one with few explicit craving and occasion matches when an area or location is available. Nearby requests use the selected radius, or 3 km by default, without supplying a city when none was selected. Provider fields stay blank when unavailable. Geoapify results stay previews until imported. Coordinates are shared with Geoapify only for an opted-in nearby lookup. [Geoapify Places API documentation](https://apidocs.geoapify.com/docs/places/places/)
 
-`POST /recommendations` takes an optional JSON body with `craving`, `cuisine`, `occasion`, `budget` (INR per person), `city`, `locality`, `nearby: { latitude, longitude }`, `maxDistanceKm`, `mode: "mix" | "explore" | "revisit"`, `includeExternal`, and an `exclude` list of recommendation keys. It returns `{ recommendations, warnings }`. Each item has a catalog-shaped restaurant, optional external preview and distance, reasons, and a component breakdown for debugging. The UI does not show scores as probabilities. Empty results return HTTP 200, and a provider failure retains local results with a warning.
+`POST /recommendations` takes an optional JSON body with `craving`, `cuisine`, `avoidCuisine`, `occasion`, `budget` (INR per person), `city`, `locality`, `nearby: { latitude, longitude }`, `maxDistanceKm` (0.1–100), `mode: "mix" | "explore" | "revisit" | "favourites"`, `includeExternal`, and an `exclude` list of recommendation keys. It returns `{ recommendations, warnings }`. Each item has a catalog-shaped restaurant, optional external preview and distance, reasons, and a component breakdown for debugging. Empty results return HTTP 200, and a provider failure retains local results with a warning. The external search route accepts an optional `radiusKm` for nearby lookups.
 
-The service reads the catalog and local signals in parallel. It reuses the catalog and Geoapify adapters, while `ranking.ts` contains pure filtering, scoring and diversity logic. Cuisine, city, neighbourhood, distance and visit mode are eligibility constraints. An explicit dislike excludes an outlet. **Explore** requires no recorded visit. **Revisit** requires a visit and positive evidence, and respects the most recent explicit refusal to return. Unlocated candidates cannot satisfy a maximum distance. The catalogue currently has no reliable budget fields or structured ambience tags. Budget is disclosed as unverified, and occasion only boosts an explicit description match.
+The service reads locally eligible catalogue rows and relevant personal signals in parallel. It uses the catalogue and Geoapify adapters, while `ranking.ts` contains pure filtering, scoring and diversity logic. An explicit dislike or sample provenance excludes an outlet. **Explore** requires no recorded visit. **Revisit** requires a visit and positive evidence, and respects the most recent explicit refusal to return. **My favourites** can also include an unvisited liked or highly rated place. A maximum distance requires a known outlet position. Food terms match whole normalized words, with diacritic and simple plural handling. Cravings may narrow the external request to a supported category and cuisine is checked against the available provider tags. The catalogue has no reliable budget fields or structured ambience tags, so budget remains unverified and occasion only boosts an explicit description match.
 
 Default weights are in `server/modules/recommendations/ranking.ts`. The engine sums the normalized component scores multiplied by these weights:
 
@@ -226,4 +226,35 @@ Default weights are in `server/modules/recommendations/ranking.ts`. The engine s
 
 A like or dislike takes precedence over an outlet’s other history. Otherwise each visit contributes at most one value, preferring the return decision over the experience answer. Those values are averaged, with the overall rating used when visit feedback is absent. Repeat visits add only a small capped boost to existing positive evidence. Cuisine and category affinities shrink sparse evidence toward zero. During selection, repeated chain names and cuisines receive diversity penalties of 1.5 and 0.35 respectively. Ties use stable candidate keys. Dismissals and requests for other suggestions only affect the current page session.
 
-No database migration is needed. Run `npm run test:api` for the PostgreSQL integration tests and the pure ranking tests.
+## Smart Decision Mode
+
+1. In **Recommend**, shortlist places you could go. Select **Compare** on up to three cards to see their cuisine, distance, recommendation reasons, library status, personal rating, visit history and latest feedback.
+2. Choose **Pick for me** to try the highest-ranked unused option. **Suggest another** keeps rotating through the shortlist. **Surprise me** chooses among up to three of the highest-ranked remaining options. Use **Show other suggestions** to look beyond the current shortlist, or start a new search to reset the decision session.
+3. Refine the current search with **Something closer**, **Somewhere new**, **My favourites**, or **Different cuisine**. Closer requires a search using your location. Different cuisine excludes the reference cuisine and requires a known cuisine on the result.
+4. Choose **Let’s go here** to save a dining intention. For an external result, review and import the outlet first. Import and plan creation commit together. Saving the outlet to your library or a playlist is optional.
+5. Open **Discover** or **Recommend** two hours or more after making the plan. **Yes** records an explicit visit and offers optional feedback. **Not yet** snoozes the prompt for 12 hours. **Changed plans** closes it. One due plan appears per page and plans expire after 48 hours.
+
+Apply the additive migration with `npm run db:deploy`. It labels the four known sample rows in `restaurants.is_illustrative` and creates `dining_intentions`. An intention references one restaurant and links to at most one visit. Confirmation locks the intention, records the visit through the existing visit repository and links both within one transaction. Retrying an accepted confirmation returns the same visit. A plan by itself creates no visit or reaction.
+
+| Endpoint | Contract |
+|---|---|
+| `POST /dining-intentions` | `{ restaurantId, requestId }` returns `{ id }`. Use one request UUID per plan and reuse it on retry. |
+| `GET /dining-intentions/prompt` | Returns the newest due, unexpired plan as `{ id, restaurantId, restaurant: { name, locality } }` or `null`. |
+| `PATCH /dining-intentions/:id` | `{ answer: "yes" \| "not-yet" \| "changed-plans" }` returns `{ restaurantId, visitId }` after confirmation or `null` otherwise. |
+| `POST /external-places/import` | The existing reviewed import accepts an optional `planId` UUID to create an intention in the import transaction. |
+
+### Verification and performance
+
+```sh
+npm run lint
+npm run typecheck
+npm run test:api
+npm run build
+npx playwright install chromium
+npm run test:e2e
+SAVORA_LIVE_GEOAPIFY=1 npm run test:e2e -- --grep @live
+```
+
+Playwright starts its own Next.js and Express servers on ports 3101 and 4100 and uses a fresh PostgreSQL database for each run. The configured local PostgreSQL role needs permission to create a database. The regular suite mocks Geoapify, while the optional Pune nearby and import check uses the configured `GEOAPIFY_API_KEY` and consumes live credits. Both runs clean up their test database. [Playwright installation documentation](https://playwright.dev/docs/intro)
+
+With 20,000 synthetic outlets, 4,000 personal rows and 2,000 visits on local PostgreSQL, seven warm service calls per scenario measured median times of 554 ms unfiltered, 52 ms for a city with 1,000 outlets and 39 ms for a 3 km radius. The measurements include database reads and ranking and exclude provider latency. The service filters by city, neighbourhood and cuisine in SQL and applies a latitude prefilter before exact geographic distance. It skips personal rows without useful signals. An unrestricted search still reads all eligible outlets. No candidate cap or additional recommendation index was needed at this scale.

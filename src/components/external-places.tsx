@@ -51,7 +51,7 @@ export function ExternalPlaces({ defaultName, city = "Bengaluru", locality, rest
     setMap(false);
     startTransition(async () => {
       const response = await searchExternalPlaces({
-        name: value("name") || undefined, city: value("city"), locality: value("locality") || undefined, nearby,
+        name: value("name") || undefined, city: nearby ? undefined : value("city"), locality: value("locality") || undefined, nearby,
       });
       setError(response.error);
       setResults(response.places);
@@ -68,7 +68,7 @@ export function ExternalPlaces({ defaultName, city = "Bengaluru", locality, rest
         <fieldset disabled={pending} className="grid min-w-0 gap-3">
           <label>Place name (optional)<input className={field} name="name" maxLength={120} defaultValue={defaultName} /></label>
           <div className="grid gap-2 sm:grid-cols-2">
-            <label>City<input className={field} name="city" maxLength={120} defaultValue={city} required /></label>
+            <label>City<input className={field} name="city" maxLength={120} defaultValue={city} disabled={Boolean(nearby)} required={!nearby} /></label>
             <label>Neighbourhood<input className={field} name="locality" maxLength={120} defaultValue={locality} disabled={Boolean(nearby)} /></label>
           </div>
           {!restaurantId && <p className="text-sm text-muted">Nearby search sends your coordinates to Geoapify to find places within 3 km.</p>}

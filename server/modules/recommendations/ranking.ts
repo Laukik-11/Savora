@@ -59,8 +59,10 @@ function distance(from: NonNullable<RecommendationQuery["nearby"]>, to: NonNulla
 function termsMatch(terms: string, searchable: string) {
   const requested = normalize(terms);
   if (!requested) return false;
-  const text = normalize(searchable);
-  return requested.split(" ").every(term => text.includes(term));
+  const singular = (token: string) => token.endsWith("ies") ? `${token.slice(0, -3)}y`
+    : token.length > 3 && token.endsWith("s") && !token.endsWith("ss") ? token.slice(0, -1) : token;
+  const tokens = new Set(normalize(searchable).split(" ").map(singular));
+  return requested.split(" ").every(term => tokens.has(singular(term)));
 }
 
 export function rankRecommendations(
@@ -82,13 +84,15 @@ export function rankRecommendations(
     const personal = signal ? satisfaction(signal) : 0;
     const returnIntent = signal?.visits.find(visit => visit.revisit)?.revisit;
     const cuisine = restaurant.cuisines.map(normalize);
-    if (dismissed.has(key) || signal?.reaction === "DISLIKE" ||
+    if (restaurant.isIllustrative || dismissed.has(key) || signal?.reaction === "DISLIKE" ||
         (query.cuisine && !cuisine.includes(normalize(query.cuisine))) ||
+        (query.avoidCuisine && (!cuisine.length || cuisine.includes(normalize(query.avoidCuisine)))) ||
         (query.city && normalize(query.city) !== normalize(restaurant.location.city)) ||
         (query.locality && normalize(query.locality) !== normalize(restaurant.location.locality)) ||
         (query.maxDistanceKm !== undefined && (km === undefined || km > query.maxDistanceKm)) ||
         (query.mode === "explore" && visited) ||
-        (query.mode === "revisit" && (!visited || personal <= 0 || returnIntent === "NO"))) return [];
+        (query.mode === "revisit" && (!visited || personal <= 0 || returnIntent === "NO")) ||
+        (query.mode === "favourites" && (personal <= 0 || (signal?.reaction !== "LIKE" && returnIntent === "NO")))) return [];
 
     const craving = Number(Boolean(query.craving && termsMatch(query.craving, [
       restaurant.name, restaurant.type, restaurant.description, ...restaurant.cuisines, ...(signal?.dishes ?? []),
@@ -110,7 +114,11 @@ export function rankRecommendations(
       ...(query.cuisine ? [`Matches your ${query.cuisine} filter`] : []),
       ...(occasion ? ["Your occasion matches the catalog description"] : []),
       ...(signal?.reaction === "LIKE" ? ["You liked this restaurant"] : []),
-      ...(visited && personal > 0 && !signal?.reaction ? ["You visited and left positive feedback"] : []),
+      ...(visited && personal > 0 && !signal?.reaction && signal?.visits.some(visit => visit.experience || visit.revisit)
+        ? ["You left positive feedback on a visit"] : []),
+      ...(personal > 0 && !signal?.reaction && signal?.rating != null &&
+        !signal.visits.some(visit => visit.experience || visit.revisit)
+        ? [`You rated this place ${signal.rating}/5`] : []),
       ...(cuisineAffinity > 0 ? ["Matches cuisines you’ve enjoyed"] : []),
       ...(components.categoryAffinity > 0 ? ["Similar to the types of places you’ve liked"] : []),
       ...(components.interest && !visited ? ["Saved or on a playlist, with no visit recorded"] : []),

@@ -4,6 +4,8 @@ import { DiscoverControls } from "@/components/discover-controls";
 import { RestaurantCard } from "@/components/restaurant-card";
 import { getOptions, getRestaurantPage } from "@/lib/restaurants";
 import { getLibrary } from "@/lib/library";
+import { getDiningPrompt } from "@/lib/dining";
+import { DiningFollowup } from "@/components/dining-prompt";
 
 const filterNames = ["search", "city", "locality", "cuisine", "sort", "order", "page"] as const;
 
@@ -28,7 +30,7 @@ export default async function HomePage({ searchParams }: {
   apiQuery.set("limit", "20");
   apiQuery.set("includeSavedNotes", "true");
   if (!apiQuery.has("page")) apiQuery.set("page", "1");
-  const [result, library, options] = await Promise.all([getRestaurantPage(apiQuery), getLibrary(), getOptions()]);
+  const [result, library, options, diningPrompt] = await Promise.all([getRestaurantPage(apiQuery), getLibrary(), getOptions(), getDiningPrompt()]);
   const cities = [...new Set(options.locations.map(row => row.city))];
   const localities = [...new Set(options.locations
     .filter(row => !query.has("city") || row.city === query.get("city")).map(row => row.locality))];
@@ -50,16 +52,17 @@ export default async function HomePage({ searchParams }: {
           <Link href="/recommend" className="font-bold text-accent">Recommend</Link>
           <Link href="/places/new" className="font-bold text-accent">Add a place</Link>
           <Link href="/saved" className="font-bold text-accent">Saved</Link>
-          <span className="border border-ink bg-soft px-2.5 py-1.5 text-sm font-bold">{query.get("city") ?? "Bengaluru"}</span>
+          <span className="border border-ink bg-soft px-2.5 py-1.5 text-sm font-bold">{query.get("city") ?? "All cities"}</span>
         </nav>
       </header>
       <main>
+        <DiningFollowup prompt={diningPrompt} />
         <DiscoverControls query={query.toString()} cities={cities} localities={localities} cuisines={options.cuisines} />
         {result ? (
           <section aria-labelledby="restaurants-title">
             <div className="mb-3.5 flex items-baseline justify-between gap-3">
               <h2 className="text-[clamp(22px,4vw,32px)] font-bold tracking-[-0.045em]" id="restaurants-title">
-                {query.size ? "Search results" : "Around Bengaluru"}
+                {query.size ? "Search results" : "Discover places"}
               </h2>
               <span className="text-sm text-muted" role="status">{result.pagination.total} {result.pagination.total === 1 ? "place" : "places"}</span>
             </div>

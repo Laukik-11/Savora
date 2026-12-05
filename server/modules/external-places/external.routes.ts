@@ -7,14 +7,16 @@ import { writeRestaurant } from "../restaurants/restaurant-write.repository";
 const label = z.string().trim().min(1).max(120);
 const providerPlaceId = z.string().min(1).max(512);
 const searchInput = z.strictObject({
-  name: label.optional(), city: label, locality: label.optional(),
+  name: label.optional(), city: label.optional(), locality: label.optional(),
+  radiusKm: z.number().min(0.1).max(100).optional(),
   nearby: z.object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) }).optional(),
-});
+}).refine(query => Boolean(query.city || query.nearby), "Enter a city or choose a location.");
 const importInput = z.strictObject({
   providerPlaceId,
   restaurant: reviewedRestaurantInput,
   save: z.boolean().default(true),
   playlistId: restaurantId.optional(),
+  planId: z.uuid().optional(),
 });
 
 export function createExternalRouter(places = externalPlaces) {

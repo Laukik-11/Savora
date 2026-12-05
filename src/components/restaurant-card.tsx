@@ -12,13 +12,15 @@ type RestaurantCardProps = {
   matchingNote?: string;
   detail?: boolean;
   signals?: PersonalSignals;
+  feedbackId?: string;
 };
 
-export function RestaurantCard({ restaurant, savedNote, matchingNote, detail, signals }: RestaurantCardProps) {
+export function RestaurantCard({ restaurant, savedNote, matchingNote, detail, signals, feedbackId }: RestaurantCardProps) {
   return (
     <article className="border border-outline bg-surface p-5" aria-labelledby={`name-${restaurant.id}`}>
       <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-extrabold text-accent">{restaurant.type}</span>
+        {restaurant.isIllustrative && <span className="text-xs text-muted">Sample listing</span>}
         <span className="bg-soft px-2 py-1 text-xs">{restaurant.location.locality}</span>
       </div>
 
@@ -46,7 +48,7 @@ export function RestaurantCard({ restaurant, savedNote, matchingNote, detail, si
           <li className="border border-outline px-2 py-1 text-xs" key={cuisine}>{cuisine}</li>
         ))}
       </ul>
-      <div className="mt-4"><VisitSignals restaurantId={restaurant.id} signals={signals} history={detail} /></div>
+      <div className="mt-4"><VisitSignals key={feedbackId} restaurantId={restaurant.id} signals={signals} history={detail} feedbackId={feedbackId} /></div>
       <details className="mt-4 border-t border-outline pt-3">
         <summary className="w-fit cursor-pointer font-bold text-accent">{savedNote !== undefined ? "From your saves · Edit note" : "Save place"}</summary>
         <div className="mt-2">

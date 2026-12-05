@@ -75,7 +75,7 @@ export function PlaceMap({ places }: { places: MapPlace[] }) {
 
   return (
     <>
-      <div ref={container} className="relative isolate h-88 border border-outline bg-soft" aria-label="Bengaluru restaurant map" />
+      <div ref={container} className="relative isolate h-88 border border-outline bg-soft" aria-label="Restaurant map" />
       {unavailable && <p role="status" className="text-sm text-muted">Some map tiles are unavailable. You can still browse the list.</p>}
     </>
   );

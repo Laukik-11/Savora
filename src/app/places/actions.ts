@@ -10,6 +10,7 @@ export async function writeRestaurant(_previous: unknown, form: FormData) {
   const value = (name: string) => String(form.get(name) ?? "").trim();
   const coordinate = (name: string) => value(name) === "" ? null : Number(value(name));
   const providerPlaceId = value("providerPlaceId");
+  const planId = value("planId") || undefined;
   const body: RestaurantInput = {
     name: value("name"), type: value("type"), description: value("description"),
     address: value("address"), locality: value("locality"), city: value("city"),
@@ -28,7 +29,7 @@ export async function writeRestaurant(_previous: unknown, form: FormData) {
       method: id ? "PATCH" : "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(providerPlaceId ? {
-        providerPlaceId, restaurant: body, save: form.has("save"), playlistId: value("playlistId") || undefined,
+        providerPlaceId, restaurant: body, save: form.has("save"), playlistId: value("playlistId") || undefined, planId,
       } : body),
       signal: AbortSignal.timeout(5000),
     });
@@ -49,8 +50,9 @@ export async function writeRestaurant(_previous: unknown, form: FormData) {
 
   revalidatePath("/");
   revalidatePath("/saved");
+  revalidatePath("/recommend");
   revalidatePath(`/places/${savedId}`);
-  redirect(`/places/${encodeURIComponent(savedId)}`);
+  redirect(`/places/${encodeURIComponent(savedId)}${planId && providerPlaceId ? "?planned=1" : ""}`);
 }
 
 export async function searchExternalPlaces(input: import("@shared/external-place").ExternalSearch) {

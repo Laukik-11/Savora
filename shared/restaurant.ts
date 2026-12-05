@@ -11,6 +11,7 @@ export type Restaurant = {
   };
   description: string;
   listingUrl?: string;
+  isIllustrative?: boolean;
   website?: string;
   externalProvider?: "geoapify";
   coordinates?: { latitude: number; longitude: number };

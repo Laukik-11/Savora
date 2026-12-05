@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { rankRecommendations, type Candidate, type Signal } from "./ranking";
+import { pickRecommendation } from "../../../shared/selection";
 
 function place(id: string, cuisine: string, name = id): Candidate {
   return {
@@ -65,4 +66,43 @@ test("diversity favours another chain and dismissal leaves the inputs intact", (
   const c = place("c", "Italian", "Independent");
   assert.deepEqual(rankRecommendations([a, b, c], [], {}).map(item => item.key), [a.key, c.key, b.key]);
   assert.deepEqual(rankRecommendations([a, b, c], [], { exclude: [a.key] }).map(item => item.key), [b.key, c.key]);
+});
+
+test("food terms tolerate accents, punctuation and plurals without matching substrings", () => {
+  const tea = place("tea", "Indian", "Café with Masala-Tea and pastries");
+  const steak = place("steak", "French", "Steakhouse");
+  const candidates = [tea, steak];
+  const results = rankRecommendations(candidates, [], { craving: "masala téa" });
+  assert.equal(results[0].key, tea.key);
+  assert.ok(results[0].breakdown.craving > 0);
+  assert.equal(rankRecommendations(candidates, [], { craving: "tea" }).find(item => item.key === steak.key)?.breakdown.craving, 0);
+  assert.ok(rankRecommendations([tea], [], { craving: "pastry" })[0].breakdown.craving > 0);
+});
+
+test("demo data is excluded and visit explanations only use actual feedback", () => {
+  const sample = place("sample", "Andhra");
+  sample.restaurant.isIllustrative = true;
+  const rated = place("rated", "Andhra");
+  const feedback = place("feedback", "Italian");
+  const liked = place("liked", "Continental");
+  const history = [
+    signal(rated, { rating: 5, visits: [{ experience: null, revisit: null }] }),
+    signal(feedback, { rating: 1, visits: [{ experience: "LOVED_IT", revisit: null }] }),
+    signal(liked, { reaction: "LIKE" }),
+  ];
+  const candidates = [sample, rated, feedback, liked];
+  const results = rankRecommendations(candidates, history, { mode: "favourites" });
+  assert.deepEqual(new Set(results.map(item => item.key)), new Set([rated.key, feedback.key, liked.key]));
+  assert.ok(results.find(item => item.key === rated.key)?.reasons.includes("You rated this place 5/5"));
+  assert.ok(results.find(item => item.key === feedback.key)?.reasons.includes("You left positive feedback on a visit"));
+  assert.equal(rankRecommendations(candidates, history, { avoidCuisine: "Italian" }).some(item => item.key === feedback.key), false);
+  assert.equal(rankRecommendations(candidates, history, {}).some(item => item.key === sample.key), false);
+});
+
+test("pick and surprise only use remaining eligible recommendations", () => {
+  const candidates = [place("a", "Indian"), place("b", "Italian"), place("c", "French"), place("d", "Chinese")];
+  const items = rankRecommendations(candidates, [], { exclude: ["local:a"] });
+  assert.equal(pickRecommendation(items, new Set())?.key, "local:b");
+  assert.equal(pickRecommendation(items, new Set(["local:b"]), 0.9)?.key, "local:d");
+  assert.equal(pickRecommendation(items, new Set(["local:b", "local:c", "local:d"])), undefined);
 });

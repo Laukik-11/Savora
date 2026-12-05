@@ -4,6 +4,7 @@ import type { Restaurant, RestaurantFilters } from "../../../shared/restaurant";
 
 const restaurantSelect = {
   id: true,
+  isIllustrative: true,
   name: true,
   type: true,
   description: true,
@@ -23,6 +24,7 @@ type RestaurantRow = Prisma.RestaurantGetPayload<{ select: typeof restaurantSele
 function toRestaurant(row: RestaurantRow): Restaurant {
   return {
     id: row.id,
+    ...(row.isIllustrative && { isIllustrative: true }),
     name: row.name,
     type: row.type,
     description: row.description,
@@ -53,10 +55,11 @@ function searchTerm(term: string, includeSavedNotes: boolean): Prisma.Restaurant
   return { OR: catalog };
 }
 
-export async function findRestaurants(filters: RestaurantFilters, pagination?: { skip: number; take: number }) {
+export async function findRestaurants(filters: RestaurantFilters, pagination?: { skip: number; take: number }, extraWhere?: Prisma.RestaurantWhereInput) {
   const { city, locality, cuisine, order = "asc", sort = "name" } = filters;
   const terms = filters.search?.split(/\s+/u) ?? [];
   const where: Prisma.RestaurantWhereInput = {
+    ...extraWhere,
     city: city ? { equals: city, mode: "insensitive" } : undefined,
     locality: locality ? { equals: locality, mode: "insensitive" } : undefined,
     cuisines: cuisine ? { some: { cuisine: { name: { equals: cuisine, mode: "insensitive" } } } } : undefined,

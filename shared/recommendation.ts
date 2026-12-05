@@ -3,6 +3,7 @@ import type { ExternalPlace } from "./external-place";
 
 export type RecommendationQuery = {
   cuisine?: string;
+  avoidCuisine?: string;
   craving?: string;
   occasion?: string;
   budget?: number;
@@ -10,7 +11,7 @@ export type RecommendationQuery = {
   locality?: string;
   nearby?: { latitude: number; longitude: number };
   maxDistanceKm?: number;
-  mode?: "explore" | "revisit" | "mix";
+  mode?: "explore" | "revisit" | "favourites" | "mix";
   includeExternal?: boolean;
   exclude?: string[];
 };

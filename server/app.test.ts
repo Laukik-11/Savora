@@ -368,7 +368,9 @@ test("external search, import and enrichment with mocked Geoapify responses", as
       suburb: "Indiranagar", formatted: `${index} Test Road`,
       lat: 12.971, lon: 77.641, website: "https://example.com/cafe",
       categories: ["catering", "catering.cafe"], datasource: { raw: { cuisine: "south_indian" } },
-    } })), { properties: { name: "Missing provider ID" } }] });
+    } })), { properties: { name: "Missing provider ID" } }, ...(url.searchParams.get("filter")?.endsWith(",8500") ? [{
+      properties: { place_id: "no-city", name: "Another Outlet", lat: 12.98, lon: 77.61, categories: ["catering.cafe"] },
+    }] : [])] });
   });
   const testApp = express();
   testApp.use("/external-places", createExternalRouter(externalSearchService(fixtureProvider)));
@@ -393,6 +395,9 @@ test("external search, import and enrichment with mocked Geoapify responses", as
     const nearby = await post("/search", { city: "Bengaluru", nearby: { latitude: 12.97, longitude: 77.64 } });
     assert.ok((await nearby.json())[0].distanceMeters > 0);
     assert.equal(calls[2].searchParams.get("filter"), "circle:77.64,12.97,3000");
+    const farther = await post("/search", { nearby: { latitude: 12.97, longitude: 77.64 }, radiusKm: 8.5 });
+    assert.equal(calls[3].searchParams.get("filter"), "circle:77.64,12.97,8500");
+    assert.equal((await farther.json()).find((place: { providerPlaceId: string }) => place.providerPlaceId === "no-city").city, "");
     assert.equal((await post("/search", { name: "rate-limited", city: "Bengaluru", locality: "Indiranagar" })).status, 429);
     assert.equal(calls.filter(call => call.pathname.includes("/geocode/")).length, 1);
 
@@ -401,9 +406,12 @@ test("external search, import and enrichment with mocked Geoapify responses", as
     const edited = { ...restaurant, address: "Reviewed address" };
     const body = { providerPlaceId, restaurant: edited, save: true, playlistId: playlist.id };
     assert.equal((await post("/import", { ...body, providerPlaceId: "unknown" })).status, 409);
-    const imported = await post("/import", body);
+    const planId = randomUUID();
+    const imported = await post("/import", { ...body, planId });
     assert.equal(imported.status, 201);
     const { id } = await imported.json();
+    assert.equal((await db.diningIntention.findUnique({ where: { id: planId } }))?.restaurantId, id);
+    assert.equal((await post("/import", { ...body, planId })).status, 201);
     const repeat = await post("/import", { ...body, restaurant: { ...edited, address: "Different spelling" } });
     assert.equal(repeat.status, 409);
     assert.equal((await repeat.json()).error.duplicateId, id);
@@ -427,6 +435,7 @@ test("external search, import and enrichment with mocked Geoapify responses", as
   } finally {
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
     await db.playlist.deleteMany({ where: { name: marker } });
+    await db.diningIntention.deleteMany({ where: { restaurant: { city: marker } } });
     await db.savedPlace.deleteMany({ where: { restaurant: { city: marker } } });
     await db.restaurant.deleteMany({ where: { city: marker } });
     await db.$disconnect();
@@ -437,6 +446,10 @@ test("recommendations use current preferences and tolerate provider failures", a
   const prefix = `recommend-${randomUUID()}`;
   const fixture = await db.restaurant.create({ data: {
     name: prefix, city: prefix, locality: "Test locality", address: "Test address", type: "Café", description: "Test café",
+  } });
+  const demo = await db.restaurant.create({ data: {
+    name: `${prefix} sample`, city: prefix, locality: "Test locality", address: "Test address", type: "Café", description: "Test café",
+    isIllustrative: true,
   } });
   const http = app.listen(0, "127.0.0.1");
   await once(http, "listening");
@@ -451,6 +464,7 @@ test("recommendations use current preferences and tolerate provider failures", a
     const cold = await post({ city: prefix, budget: 500, occasion: "Quiet" });
     assert.equal(cold.status, 200);
     const result = await cold.json();
+    assert.equal(result.recommendations.length, 1);
     assert.equal(result.recommendations[0].restaurant.id, fixture.id);
     assert.match(result.warnings.join(" "), /Budget.*unverified.*Occasion/u);
     assert.equal((await post({ city: prefix, maxDistanceKm: 3 })).status, 400);
@@ -477,7 +491,87 @@ test("recommendations use current preferences and tolerate provider failures", a
   } finally {
     await new Promise<void>((resolve, reject) => http.close(error => error ? reject(error) : resolve()));
     await db.savedPlace.deleteMany({ where: { restaurantId: fixture.id } });
-    await db.restaurant.delete({ where: { id: fixture.id } });
+    await db.restaurant.deleteMany({ where: { id: { in: [fixture.id, demo.id] } } });
+    await db.$disconnect();
+  }
+});
+
+test("external expansion respects relevance and uses coordinates without adding a city", async () => {
+  const local = Array.from({ length: 6 }, (_, i) => ({ key: `local:${i}`, restaurant: {
+    id: String(i), name: `Restaurant ${i}`, type: "Restaurant", description: "",
+    cuisines: [], location: { city: "Pune", locality: "Koregaon Park", address: String(i) },
+    coordinates: { latitude: 18.53, longitude: 73.89 },
+  } }));
+  const nearby = { latitude: 18.53, longitude: 73.89 };
+  let calls = 0;
+  const external = async (query: import("../shared/external-place").ExternalSearch) => {
+    calls++;
+    assert.deepEqual(query.nearby, nearby);
+    assert.equal(query.city, undefined);
+    assert.equal(query.radiusKm, 8);
+    assert.equal(query.category, "cafe");
+    return [{ provider: "geoapify" as const, providerPlaceId: "pune-coffee", name: "Coffee House", cuisines: [],
+      type: "Café", description: "", city: "Pune", locality: "Koregaon Park", address: "Lane 5", latitude: 18.54, longitude: 73.89 }];
+  };
+  const source = { catalog: async () => local, signals: async () => [], external };
+  const query = { nearby, maxDistanceKm: 8, includeExternal: true };
+  await recommend(query, source);
+  assert.equal(calls, 0);
+  const result = await recommend({ ...query, craving: "coffee" }, source);
+  assert.equal(calls, 1);
+  assert.equal(result.recommendations[0].restaurant.location.city, "Pune");
+  assert.equal(result.recommendations[0].key, "geoapify:pune-coffee");
+});
+
+test("dining intentions expire, snooze, cancel and confirm one visit under concurrent retries", async () => {
+  const outlet = await db.restaurant.create({ data: {
+    name: `dining-${randomUUID()}`, city: "Pune", locality: "Test locality", address: "Test address", type: "Café", description: "",
+  } });
+  const http = app.listen(0, "127.0.0.1");
+  await once(http, "listening");
+  const address = http.address();
+  assert.ok(address && typeof address !== "string");
+  const request = (path: string, method = "GET", body?: object) => fetch(`http://127.0.0.1:${address.port}/dining-intentions${path}`, {
+    method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined,
+  });
+  const id = randomUUID();
+  const due = { promptAfter: new Date(Date.now() - 60_000) };
+  const answer = (id: string, answer: string) => request(`/${id}`, "PATCH", { answer });
+  try {
+    for (let i = 0; i < 2; i++) assert.equal((await request("", "POST", { requestId: id, restaurantId: outlet.id })).status, 200);
+    assert.equal(await db.savedPlace.count({ where: { restaurantId: outlet.id } }), 0);
+    assert.notEqual((await (await request("/prompt")).json())?.id, id);
+    await db.diningIntention.update({ where: { id }, data: due });
+    assert.equal((await (await request("/prompt")).json()).id, id);
+    assert.equal((await answer(id, "not-yet")).status, 200);
+    assert.notEqual((await (await request("/prompt")).json())?.id, id);
+    await db.diningIntention.update({ where: { id }, data: due });
+    const confirmations = await Promise.all([answer(id, "yes"), answer(id, "yes")]);
+    const [first, second] = await Promise.all(confirmations.map(response => response.json()));
+    assert.ok(first.visitId);
+    assert.deepEqual(first, second);
+    const place = await db.savedPlace.findUniqueOrThrow({ where: { restaurantId: outlet.id }, include: { visits: true } });
+    assert.equal(place.visits.length, 1);
+    assert.equal(place.visits[0].experience, null);
+    assert.equal(place.isSaved, false);
+    assert.equal(place.reaction, null);
+    assert.equal(place.visitStatus, "VISITED");
+    for (const status of ["CHANGED_PLANS", "EXPIRED"] as const) {
+      const plan = randomUUID();
+      await request("", "POST", { requestId: plan, restaurantId: outlet.id });
+      if (status === "EXPIRED") {
+        await db.diningIntention.update({ where: { id: plan }, data: { ...due, expiresAt: new Date(Date.now() - 1000) } });
+        assert.notEqual((await (await request("/prompt")).json())?.id, plan);
+      }
+      await answer(plan, status === "EXPIRED" ? "yes" : "changed-plans");
+      assert.equal((await db.diningIntention.findUniqueOrThrow({ where: { id: plan } })).status, status);
+    }
+    assert.equal(await db.visit.count({ where: { savedPlaceId: place.id } }), 1);
+  } finally {
+    await new Promise<void>((resolve, reject) => http.close(error => error ? reject(error) : resolve()));
+    await db.diningIntention.deleteMany({ where: { restaurantId: outlet.id } });
+    await db.savedPlace.deleteMany({ where: { restaurantId: outlet.id } });
+    await db.restaurant.delete({ where: { id: outlet.id } });
     await db.$disconnect();
   }
 });

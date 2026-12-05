@@ -5,6 +5,7 @@ import type { Restaurant } from "../shared/restaurant";
 export const restaurants: Restaurant[] = [
   {
     id: "meghana-koramangala",
+    isIllustrative: true,
     name: "Meghana Foods",
     type: "Casual dining",
     cuisines: ["Andhra", "South Indian"],
@@ -17,6 +18,7 @@ export const restaurants: Restaurant[] = [
   },
   {
     id: "meghana-indiranagar",
+    isIllustrative: true,
     name: "Meghana Foods",
     type: "Casual dining",
     cuisines: ["Andhra", "South Indian"],
@@ -29,6 +31,7 @@ export const restaurants: Restaurant[] = [
   },
   {
     id: "little-leaf-jayanagar",
+    isIllustrative: true,
     name: "Little Leaf Café",
     type: "Café",
     cuisines: ["Continental", "Italian"],
@@ -41,6 +44,7 @@ export const restaurants: Restaurant[] = [
   },
   {
     id: "tamarind-table-malleswaram",
+    isIllustrative: true,
     name: "The Tamarind Table",
     type: "Casual dining",
     cuisines: ["Karnataka", "South Indian"],

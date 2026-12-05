@@ -4,11 +4,10 @@ import { useOptimistic, useRef, useState, useTransition } from "react";
 import { correctVisit, logVisit, saveVisitFeedback, setReaction } from "@/app/saved/signal-actions";
 import { LibraryForm } from "@/components/library-form";
 import { experiences, reactions, revisitIntents, standouts, type PersonalSignals, type Visit } from "@shared/visit";
+import { experienceLabels, revisitLabels, standoutLabels } from "@/lib/visit-labels";
 
 const labels = {
-  LIKE: "Like", DISLIKE: "Dislike", LOVED_IT: "Loved it", GOOD: "Good", NOT_FOR_ME: "Not for me",
-  YES: "Yes", MAYBE: "Maybe", NO: "No", FOOD: "Food", AMBIENCE: "Ambience",
-  PRICE: "Price", SERVICE: "Service", PORTION_SIZE: "Portion size", LOCATION: "Location",
+  ...experienceLabels, ...revisitLabels, ...standoutLabels, LIKE: "Like", DISLIKE: "Dislike",
 };
 const button = "min-h-9 border border-outline px-2.5 py-1 text-sm aria-pressed:border-accent aria-pressed:bg-soft disabled:opacity-60";
 const chip = "cursor-pointer border border-outline px-2.5 py-1 text-sm has-checked:border-accent has-checked:bg-soft has-focus-visible:outline";
@@ -55,25 +54,41 @@ function Feedback({ restaurantId, visit, onClose }: { restaurantId: string; visi
   );
 }
 
-export function VisitSignals({ restaurantId, signals, history = false }: {
+export function VisitSignals({ restaurantId, signals, history = false, feedbackId }: {
   restaurantId: string;
   signals?: PersonalSignals;
   history?: boolean;
+  feedbackId?: string;
 }) {
   const [reaction, showReaction] = useOptimistic(signals?.reaction ?? null);
   const [visits, showVisits] = useOptimistic(signals?.visits ?? []);
-  const [formId, setFormId] = useState<string>();
+  const [formId, setFormId] = useState(feedbackId);
   const [recentVisit, setRecentVisit] = useState<Visit>();
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
   const request = useRef<{ id: string; repeat: boolean } | null>(null);
+  const busy = useRef(false);
 
   const visited = visits.length > 0;
   const feedbackVisit = visits.find(visit => visit.id === formId) ?? (recentVisit?.id === formId ? recentVisit : undefined);
 
-  function react(next: typeof reaction) {
+  function mutate(operation: () => Promise<void>) {
+    if (busy.current) return;
+    busy.current = true;
     setError("");
     startTransition(async () => {
+      try {
+        await operation();
+      } catch {
+        setError("Couldn’t update this place. Try again shortly.");
+      } finally {
+        busy.current = false;
+      }
+    });
+  }
+
+  function react(next: typeof reaction) {
+    mutate(async () => {
       showReaction(next);
       const result = await setReaction(restaurantId, next);
       setError(result.error);
@@ -81,11 +96,10 @@ export function VisitSignals({ restaurantId, signals, history = false }: {
   }
 
   function visit() {
-    setError("");
-    const repeat = visited;
-    if (!request.current || request.current.repeat !== repeat) request.current = { id: crypto.randomUUID(), repeat };
-    const id = request.current.id;
-    startTransition(async () => {
+    mutate(async () => {
+      const repeat = visited;
+      if (!request.current || request.current.repeat !== repeat) request.current = { id: crypto.randomUUID(), repeat };
+      const id = request.current.id;
       const result = await logVisit(restaurantId, id, repeat);
       setError(result.error);
       if (result.visit) {
@@ -97,13 +111,15 @@ export function VisitSignals({ restaurantId, signals, history = false }: {
   }
 
   function remove(visitId: string) {
-    if (!window.confirm("Remove this visit and its feedback from your history?")) return;
-    setError("");
-    if (formId === visitId) setFormId(undefined);
-    startTransition(async () => {
+    if (busy.current || !window.confirm("Remove this visit and its feedback from your history?")) return;
+    mutate(async () => {
       showVisits(visits.filter(visit => visit.id !== visitId));
       const result = await correctVisit(restaurantId, visitId);
       setError(result.error);
+      if (!result.error) {
+        if (formId === visitId) setFormId(undefined);
+        if (recentVisit?.id === visitId) setRecentVisit(undefined);
+      }
     });
   }
 

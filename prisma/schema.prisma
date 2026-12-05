@@ -26,6 +26,8 @@ model Restaurant {
   updatedAt   DateTime            @updatedAt @map("updated_at")
   cuisines    RestaurantCuisine[]
   savedPlace  SavedPlace?
+  isIllustrative Boolean          @default(false) @map("is_illustrative")
+  intentions DiningIntention[]
 
   @@map("restaurants")
 }
@@ -155,7 +157,30 @@ model Visit {
   revisit      RevisitIntent?
   standouts    Standout[]    @default([])
   feedback     String?
+  intention    DiningIntention?
 
   @@index([savedPlaceId, confirmedAt])
   @@map("visits")
+}
+
+enum DiningStatus {
+  PENDING
+  VISITED
+  CHANGED_PLANS
+  EXPIRED
+}
+
+model DiningIntention {
+  id           String       @id
+  restaurantId String       @map("restaurant_id")
+  restaurant   Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  createdAt    DateTime     @default(now()) @map("created_at")
+  promptAfter  DateTime     @map("prompt_after")
+  expiresAt    DateTime     @map("expires_at")
+  status       DiningStatus @default(PENDING)
+  visitId      String?      @unique @map("visit_id")
+  visit        Visit?       @relation(fields: [visitId], references: [id], onDelete: SetNull)
+
+  @@index([status, promptAfter])
+  @@map("dining_intentions")
 }

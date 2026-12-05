@@ -69,11 +69,11 @@ export function geoapify(apiKey: string, request: typeof fetch = fetch): PlacePr
   }
 
   return {
-    async search({ name, city, locality, nearby }) {
+    async search({ name, city, locality, nearby, radiusKm = 3, cuisine, category }) {
       const signal = AbortSignal.timeout(7000);
       let filter: string;
       if (nearby) {
-        filter = `circle:${nearby.longitude},${nearby.latitude},3000`;
+        filter = `circle:${nearby.longitude},${nearby.latitude},${Math.round(radiusKm * 1000)}`;
       } else {
         const area = [locality, city, "India"].filter(Boolean).join(", ");
         const key = area.toLowerCase();
@@ -95,7 +95,8 @@ export function geoapify(apiKey: string, request: typeof fetch = fetch): PlacePr
           : `circle:${lon},${lat},${locality ? 1800 : 12000}`;
       }
       const data = z.object({ features: z.array(z.object({ properties: z.unknown() })) }).safeParse(await get("/v2/places", {
-        categories: "catering,commercial.food_and_drink.bakery", filter, limit: "20",
+        categories: category === "bakery" ? "commercial.food_and_drink.bakery" :
+          category ? `catering.${category}` : "catering,commercial.food_and_drink.bakery", filter, limit: "20",
         ...(nearby && { bias: `proximity:${nearby.longitude},${nearby.latitude}` }),
         ...(name && { name }),
       }, signal));
@@ -106,15 +107,17 @@ export function geoapify(apiKey: string, request: typeof fetch = fetch): PlacePr
         if (!result.success || (result.data.country_code && result.data.country_code !== "in")) return [];
         const row = result.data;
         const raw = row.datasource?.raw;
+        const cuisines = (raw?.cuisine ?? "").split(/[;,]/u).map(value => value.trim().replaceAll("_", " ").slice(0, 80)).filter(Boolean).slice(0, 15);
+        if (cuisine && !cuisines.some(value => value.toLowerCase() === cuisine.toLowerCase())) return [];
         return [{
           provider: "geoapify" as const, providerPlaceId: row.place_id,
           name: row.name,
           type: [...foodCategories].find(([key]) => row.categories.includes(key))?.[1] ?? "Food outlet",
-          city: row.city?.slice(0, 100) || (nearby ? "" : city),
-          locality: (row.suburb || row.neighbourhood || row.district || locality || "").slice(0, 100),
+          city: row.city?.slice(0, 100) || "",
+          locality: (row.suburb || row.neighbourhood || row.district || "").slice(0, 100),
           address: row.formatted?.slice(0, 240) || "",
           description: "",
-          cuisines: (raw?.cuisine ?? "").split(/[;,]/u).map(value => value.trim().replaceAll("_", " ").slice(0, 80)).filter(Boolean).slice(0, 15),
+          cuisines,
           website: website(row.website || raw?.website || raw?.["contact:website"]),
           latitude: row.lat, longitude: row.lon,
           ...(nearby && { distanceMeters: row.distance ?? distanceMeters(nearby, row) }),

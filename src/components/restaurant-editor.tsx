@@ -5,15 +5,17 @@ import { writeRestaurant } from "@/app/places/actions";
 
 const field = "w-full border border-outline bg-surface px-3 py-2";
 
-export function RestaurantEditor({ restaurant, suggestedName, external, playlists = [] }: {
+export function RestaurantEditor({ restaurant, suggestedName, external, playlists = [], planId }: {
   restaurant?: Restaurant;
   suggestedName?: string;
   external?: ExternalPlace;
   playlists?: { id: string; name: string }[];
+  planId?: string;
 }) {
   return (
-    <LibraryForm action={writeRestaurant} label={restaurant ? "Save restaurant details" : external ? "Import place" : "Add to Discover"}>
+    <LibraryForm action={writeRestaurant} label={restaurant ? "Save restaurant details" : planId ? "Import and save dining plan" : external ? "Import place" : "Add to Discover"}>
       {external && <input type="hidden" name="providerPlaceId" value={external.providerPlaceId} />}
+      {planId && <input type="hidden" name="planId" value={planId} />}
       {restaurant && <input type="hidden" name="id" value={restaurant.id} />}
       <label>Restaurant name<input className={field} name="name" maxLength={120} defaultValue={restaurant?.name ?? external?.name ?? suggestedName} required /></label>
       <label>Type<input className={field} name="type" maxLength={80} defaultValue={restaurant?.type ?? external?.type} placeholder="Café, bakery, or restaurant" required /></label>
@@ -30,7 +32,7 @@ export function RestaurantEditor({ restaurant, suggestedName, external, playlist
       </div>
       <label>Website (optional)<input className={field} name="website" type="url" maxLength={2048} defaultValue={restaurant?.website ?? external?.website ?? ""} /></label>
       {external && <>
-        <label><input type="checkbox" name="save" defaultChecked /> Save to my library</label>
+        <label><input type="checkbox" name="save" defaultChecked={!planId} /> Save to my library</label>
         {playlists.length > 0 && <label>Save to playlist (optional)
           <select name="playlistId" className={field}>
             <option value="">No playlist</option>

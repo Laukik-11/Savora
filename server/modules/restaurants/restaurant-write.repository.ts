@@ -2,6 +2,7 @@ import type { RestaurantInput } from "../../../shared/restaurant";
 import { db } from "../../db";
 import { Prisma } from "../../generated/prisma/client";
 import { ApiError } from "../../middleware/api-error";
+import { planDining } from "../decisions/decision.repository";
 
 function normalize(value: string) {
   return value.normalize("NFKC").toLowerCase().trim().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -20,6 +21,7 @@ export async function writeRestaurant(input: RestaurantInput, id?: string, exter
   providerPlaceId: string;
   save: boolean;
   playlistId?: string;
+  planId?: string;
 }) {
   const { cuisines, ...details } = input;
   const outletKey = outletIdentity(input);
@@ -29,7 +31,10 @@ export async function writeRestaurant(input: RestaurantInput, id?: string, exter
         const linked = await tx.externalRestaurantSource.findUnique({ where: {
           provider_providerPlaceId: { provider: "geoapify", providerPlaceId: external.providerPlaceId },
         } });
-        if (linked) return { duplicateId: linked.restaurantId };
+        if (linked) {
+          const plan = external.planId && await tx.diningIntention.findUnique({ where: { id: external.planId } });
+          return plan && plan.restaurantId === linked.restaurantId ? { id: linked.restaurantId } : { duplicateId: linked.restaurantId };
+        }
       }
       const candidates = await tx.restaurant.findMany({
         where: { OR: [{ outletKey }, { outletKey: null }, ...(external ? [{
@@ -64,6 +69,7 @@ export async function writeRestaurant(input: RestaurantInput, id?: string, exter
             await tx.playlistEntry.create({ data: { savedPlaceId: saved.id, playlistId: external.playlistId } });
           }
         }
+        if (external.planId) await planDining(tx, restaurant.id, external.planId);
       }
       return { id: restaurant.id };
     });
@@ -75,7 +81,10 @@ export async function writeRestaurant(input: RestaurantInput, id?: string, exter
           const linked = await db.externalRestaurantSource.findUnique({ where: {
             provider_providerPlaceId: { provider: "geoapify", providerPlaceId: external.providerPlaceId },
           } });
-          if (linked) return { duplicateId: linked.restaurantId };
+          if (linked) {
+            const plan = external.planId && await db.diningIntention.findUnique({ where: { id: external.planId } });
+            return plan && plan.restaurantId === linked.restaurantId ? { id: linked.restaurantId } : { duplicateId: linked.restaurantId };
+          }
         }
         const existing = await db.restaurant.findUnique({ where: { outletKey }, select: { id: true } });
         if (existing && existing.id !== id) return { duplicateId: existing.id };

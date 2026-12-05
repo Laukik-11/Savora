@@ -13,6 +13,7 @@ async function seed() {
           type: restaurant.type,
           description: restaurant.description,
           listingUrl: restaurant.listingUrl,
+          isIllustrative: restaurant.isIllustrative,
           ...restaurant.coordinates,
           ...restaurant.location,
         },

@@ -83,7 +83,7 @@ export function DiscoverControls({ query, cities, localities, cuisines }: {
       <h1 className="text-display" id="page-title">Where should we eat?</h1>
       <form ref={formRef} action="/" className="mt-7 flex flex-wrap items-end gap-3" onSubmit={submit}>
         <label className="grid min-w-0 basis-full gap-1.5 text-sm font-bold">
-          Search Bengaluru places
+          Search places
           <input className={`${field} w-full font-normal`} type="search" name="search" maxLength={120}
             defaultValue={params.get("search") ?? ""} placeholder="Try biryani, café, or Indiranagar"
             onChange={event => { if (event.target.form) navigate(event.target.form, true); }} />
